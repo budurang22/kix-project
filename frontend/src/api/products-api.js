@@ -6,9 +6,12 @@ import {
   mockBrands,
 } from './mocks/products.js';
 import { toProductSummary } from '../utils/product-summary.js';
-// Explicit opt-in while the backend is being developed. API errors never fall back to mocks.
+// Actual product API is the Vite default; tests or design previews opt into mocks explicitly. API errors never fall back to mocks.
 export const productDataSource =
-  import.meta.env?.VITE_PRODUCT_DATA_SOURCE === 'api' ? 'api' : 'mock';
+  import.meta.env === undefined ||
+  import.meta.env?.VITE_PRODUCT_DATA_SOURCE === 'mock'
+    ? 'mock'
+    : 'api';
 const reader = createProductReader(apiClient);
 export async function listProducts(params) {
   if (productDataSource === 'api') return reader.list(params);

@@ -21,7 +21,7 @@ export default function ProductReviews({ product }) {
       ref={section}
       id="sample-reviews"
       tabIndex={-1}
-      className="mt-12 border-t border-primary/15 pt-8"
+      className="mt-12 border-t border-border pt-8"
     >
       <h2 className="text-xl font-bold">내 샘플 리뷰</h2>
       <p className="my-4 text-sm leading-relaxed text-secondary">
@@ -37,7 +37,7 @@ export default function ProductReviews({ product }) {
           현재 세션에서 이 상품의 샘플 주문을 먼저 완료해 주세요.
         </p>
       ) : review && !isEditing ? (
-        <article className="bg-surface p-5">
+        <article className="rounded-card bg-surface p-5">
           <p className="font-bold">평점 {review.rating} / 5</p>
           <p className="mt-4 whitespace-pre-wrap break-words leading-relaxed">
             {review.content}
@@ -100,7 +100,7 @@ function ReviewForm({ review, productId, saveReview, onSaved, onCancel }) {
           name="rating"
           defaultValue={review?.rating || 5}
           disabled={isPending}
-          className="min-h-11 border border-primary/20 bg-background px-3"
+          className="min-h-12 rounded-button border border-border bg-background px-3"
         >
           {[5, 4, 3, 2, 1].map((value) => (
             <option key={value} value={value}>
@@ -124,14 +124,14 @@ function ReviewForm({ review, productId, saveReview, onSaved, onCancel }) {
           defaultValue={review?.content || ''}
           disabled={isPending}
           aria-describedby={`${id}-help`}
-          className="min-h-32 w-full resize-y border border-primary/20 bg-background p-3"
+          className="min-h-32 w-full resize-y rounded-button border border-border bg-background p-3"
         />
         <p id={`${id}-help`} className="mt-2 text-xs text-secondary">
           앞뒤 공백 제외 1~1000자 · 개인정보를 입력하지 마세요.
         </p>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-danger-text">
           {error}
         </p>
       )}

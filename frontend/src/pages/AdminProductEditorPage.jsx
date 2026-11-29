@@ -4,52 +4,67 @@ import { useSampleAdmin } from '../hooks/use-sample-admin.js';
 import { useResource } from '../hooks/use-resource.js';
 import { Loading, ErrorState } from '../components/Feedback.jsx';
 import ProductForm from '../features/admin/ProductForm.jsx';
+
 export default function AdminProductEditorPage() {
   const { id } = useParams();
   return id ? <EditProduct key={id} id={id} /> : <NewProduct />;
 }
+
 function NewProduct() {
   const service = useSampleAdmin();
   const navigate = useNavigate();
   return (
-    <>
-      <h1 className="mb-8 text-3xl font-black">샘플 상품 등록</h1>
+    <section>
+      <p className="text-xs font-bold tracking-[0.15em] text-secondary">
+        MOCK PRODUCT
+      </p>
+      <h1 className="mb-6 mt-2 text-3xl font-black">샘플 상품 등록</h1>
       <ProductForm
         onSave={(input) => service.save(input)}
         onSaved={(product) =>
-          navigate(`/admin/products/${product.id}/edit`, {
+          navigate('/admin/products/' + product.id + '/edit', {
             replace: true,
             state: { saved: true },
           })
         }
       />
-    </>
+    </section>
   );
 }
+
 function EditProduct({ id }) {
   const location = useLocation();
   const service = useSampleAdmin();
   const navigate = useNavigate();
   const load = useCallback(() => service.get(id), [service, id]);
   const { data, error, retry } = useResource(load);
-  if (error)
+
+  if (error) {
     return (
-      <>
+      <section className="space-y-5">
         <ErrorState
           message={error.message}
           onRetry={error.status === 404 ? undefined : retry}
         />
-        <Link to="/admin" className="underline">
+        <Link to="/admin" className="font-bold underline">
           관리자 목록으로
         </Link>
-      </>
+      </section>
     );
+  }
   if (!data) return <Loading />;
+
   return (
-    <>
-      <h1 className="mb-8 text-3xl font-black">샘플 상품 수정</h1>
+    <section>
+      <p className="text-xs font-bold tracking-[0.15em] text-secondary">
+        MOCK PRODUCT
+      </p>
+      <h1 className="mb-6 mt-2 text-3xl font-black">샘플 상품 수정</h1>
       {location.state?.saved && (
-        <p role="status" className="mb-6">
+        <p
+          role="status"
+          className="mb-6 rounded-button bg-accent/35 px-4 py-3 text-sm font-bold"
+        >
           샘플 상품을 등록했습니다.
         </p>
       )}
@@ -62,6 +77,6 @@ function EditProduct({ id }) {
           })
         }
       />
-    </>
+    </section>
   );
 }

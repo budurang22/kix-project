@@ -8,13 +8,13 @@ export default function InputField({ label, error, ...props }) {
       </label>
       <input
         id={id}
-        className="w-full border border-primary/20 bg-background px-4 py-3"
+        className="min-h-12 w-full rounded-button border border-border bg-background px-4 py-3"
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={error ? id + '-error' : undefined}
         {...props}
       />
       {error && (
-        <p id={`${id}-error`} className="text-sm text-danger">
+        <p id={id + '-error'} className="text-sm text-danger-text">
           {error}
         </p>
       )}

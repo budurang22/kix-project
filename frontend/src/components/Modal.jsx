@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef } from 'react';
 import Button from './Button.jsx';
+
 export default function Modal({ isOpen, title, onClose, children }) {
   const ref = useRef(null);
   const titleId = useId();
+
   useEffect(() => {
     const dialog = ref.current;
     const previous = document.activeElement;
@@ -13,6 +15,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
       previous?.focus();
     };
   }, [isOpen]);
+
   return (
     <dialog
       ref={ref}
@@ -21,9 +24,9 @@ export default function Modal({ isOpen, title, onClose, children }) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto border border-primary/15 bg-background p-6 backdrop:bg-primary/50"
+      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-card border border-border bg-background p-5 backdrop:bg-primary/60 sm:p-7"
     >
-      <h2 id={titleId} className="mb-4 text-xl font-bold">
+      <h2 id={titleId} className="mb-4 text-xl font-black">
         {title}
       </h2>
       {children}
