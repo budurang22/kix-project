@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import {
+  listAllProducts,
   listProducts,
   productBrands,
   productDataSource,
@@ -156,7 +157,12 @@ function ProductResults({ query, brand, page }) {
           {error.status === 401 && (
             <Link
               to="/login"
-              state={{ from: '/products?q=' + encodeURIComponent(query) }}
+              state={{
+                from:
+                  '/products?q=' +
+                  encodeURIComponent(query) +
+                  (brand ? '&brandId=' + encodeURIComponent(brand) : ''),
+              }}
               className="mt-4 inline-block font-bold underline"
             >
               로그인 후 조회
@@ -209,11 +215,11 @@ function ProductResults({ query, brand, page }) {
 }
 
 function ApiBrandFilters({ selectedBrand, onBrandChange }) {
-  const load = useCallback(() => listProducts({ size: 20 }), []);
+  const load = useCallback(() => listAllProducts({ size: 20 }), []);
   const { data, error } = useResource(load);
   const brands = Array.from(
     new Map(
-      (data?.items || []).map((product) => [
+      (data || []).map((product) => [
         product.brandId,
         { id: product.brandId, name: product.brand },
       ]),

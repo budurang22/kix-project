@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import {
+  listAllProducts,
   listProducts,
   productBrands,
   productDataSource,
@@ -10,19 +11,49 @@ import { Loading, ErrorState, EmptyState } from '../../components/Feedback.jsx';
 import ProductCard from './ProductCard.jsx';
 
 export default function HomeProducts() {
+  const location = useLocation();
   const load = useCallback(() => listProducts({ size: 20 }), []);
   const { data, error, retry } = useResource(load);
+  const loadBrandProducts = useCallback(
+    () =>
+      productDataSource === 'api'
+        ? listAllProducts({ size: 20 })
+        : Promise.resolve([]),
+    [],
+  );
+  const {
+    data: brandProducts,
+    error: brandError,
+    retry: retryBrands,
+  } = useResource(loadBrandProducts);
   const brands =
     productDataSource === 'api'
       ? Array.from(
           new Map(
-            (data?.items || []).map((product) => [
+            (brandProducts || []).map((product) => [
               product.brandId,
               { id: product.brandId, name: product.brand },
             ]),
           ).values(),
         )
       : productBrands.map((brand) => ({ id: brand, name: brand }));
+  const brandCatalogReady =
+    productDataSource !== 'api' || brandProducts !== null || !!brandError;
+
+  useEffect(() => {
+    if (
+      location.pathname !== '/' ||
+      location.hash !== '#brands' ||
+      !brandCatalogReady
+    )
+      return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById('brands')
+        ?.scrollIntoView({ behavior: 'instant', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash, brandCatalogReady]);
 
   return (
     <div className="space-y-14 py-12 sm:space-y-20 sm:py-16">
@@ -46,10 +77,10 @@ export default function HomeProducts() {
             모든 상품 보기
           </Link>
         </div>
-        {error ? (
-          <ErrorState message={error.message} onRetry={retry} />
-        ) : !data ? (
-          <Loading>브랜드와 상품을 불러오는 중입니다.</Loading>
+        {productDataSource === 'api' && brandError ? (
+          <ErrorState message={brandError.message} onRetry={retryBrands} />
+        ) : productDataSource === 'api' && !brandProducts ? (
+          <Loading>브랜드 목록을 불러오는 중입니다.</Loading>
         ) : brands.length ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {brands.map((brand) => (

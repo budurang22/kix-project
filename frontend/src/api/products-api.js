@@ -18,6 +18,16 @@ export async function listProducts(params) {
   const result = await listMockProducts(params);
   return { ...result, items: result.items.map(toProductSummary) };
 }
+export async function listAllProducts({ size = 20 } = {}) {
+  const firstPage = await listProducts({ page: 0, size });
+  if (firstPage.totalPages <= 1) return firstPage.items;
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      listProducts({ page: index + 1, size }),
+    ),
+  );
+  return [firstPage, ...remainingPages].flatMap((page) => page.items);
+}
 export const getProduct =
   productDataSource === 'api' ? reader.detail : getMockProduct;
 // Reserved for sample management forms. There is no confirmed live brand list endpoint.
