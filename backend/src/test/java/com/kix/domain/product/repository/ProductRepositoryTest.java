@@ -36,7 +36,8 @@ class ProductRepositoryTest {
     @DisplayName("브랜드, 상품, 옵션을 저장하고 옵션으로 상품을 조회한다")
     void saveBrandProductOption() {
         // given
-        Brand brand = brandRepository.save(new Brand("NEW BALANCE"));
+        // NOTE: 실제 브랜드명(New Balance)은 개발 시드와 uk_brands_name(대소문자 무시)이 충돌하므로 TEST- 접두어를 쓴다
+        Brand brand = brandRepository.save(new Brand("TEST-NEW-BALANCE"));
         Product product = productRepository.save(
                 new Product(brand, "993", 259000, "클래식 러닝화", null));
 

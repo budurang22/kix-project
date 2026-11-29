@@ -20,4 +20,8 @@ public interface ProductOptionRepository extends JpaRepository<ProductOption, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from ProductOption o where o.id = :id")
     Optional<ProductOption> findByIdForUpdate(@Param("id") Long id);
+
+    boolean existsByProductIdAndSizeMm(Long productId, int sizeMm);
+
+    boolean existsByProductIdAndSizeMmAndIdNot(Long productId, int sizeMm, Long id);
 }
