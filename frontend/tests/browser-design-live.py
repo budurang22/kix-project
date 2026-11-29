@@ -1,4 +1,9 @@
-"""Read-only live design integration checks for the seeded catalog."""
+"""Read-only live design integration checks for the seeded catalog.
+
+Set KIX_STOPPED_PRODUCT_ID to the seeded STOPPED product's database ID. The
+public API intentionally hides that product, so the test cannot discover it
+from the catalog response.
+"""
 import json
 import os
 from pathlib import Path
@@ -7,6 +12,7 @@ from playwright.sync_api import sync_playwright, expect
 
 BASE = os.environ.get("KIX_TEST_BASE_URL", "http://127.0.0.1:5184").rstrip("/")
 ARTIFACTS = Path(os.environ.get("KIX_TEST_ARTIFACTS", "/private/tmp/kix-design-v1-artifacts"))
+STOPPED_PRODUCT_ID = os.environ.get("KIX_STOPPED_PRODUCT_ID")
 ARTIFACTS.mkdir(parents=True, exist_ok=True)
 REPORT = {"mode": "live-read", "checks": [], "screenshots": [], "image_urls": []}
 
@@ -37,15 +43,17 @@ with sync_playwright() as p:
     catalog_response = page.request.get(BASE + "/api/products?page=0&size=20")
     assert catalog_response.status == 200
     catalog = catalog_response.json()
-    assert catalog["totalElements"] == 12, catalog["totalElements"]
     products = catalog["content"]
+    assert catalog["totalElements"] == len(products), catalog
+    assert all(item["status"] != "STOPPED" for item in products), products
+    assert len(products) > 0, "The live public catalog is empty; seed the development products first."
     assert all(item["imageUrl"] for item in products)
     for product in products:
         asset = page.request.get(BASE + product["imageUrl"])
         assert asset.status == 200, (product["imageUrl"], asset.status)
         assert asset.headers.get("content-type", "").startswith("image/")
         REPORT["image_urls"].append(product["imageUrl"])
-    record("12_actual_products_and_image_urls_match_local_assets")
+    record("public_products_exclude_stopped_items_and_images_match_local_assets")
 
     for path in [
         "/favicon.svg",
@@ -75,9 +83,9 @@ with sync_playwright() as p:
     record("home_real_api_brands_hero_and_demo_notice")
 
     page.goto(BASE + "/products", wait_until="networkidle")
-    expect(page.locator("article")).to_have_count(12)
-    expect(page.get_by_text("총 12개", exact=True)).to_be_visible()
-    expect(page.locator("article img")).to_have_count(12)
+    expect(page.locator("article")).to_have_count(len(products))
+    expect(page.get_by_text(f"총 {len(products)}개", exact=True)).to_be_visible()
+    expect(page.locator("article img")).to_have_count(len(products))
     for image in page.locator("article img").all():
         assert image.evaluate("(img) => img.complete && img.naturalWidth > 0")
     page.screenshot(path=str(ARTIFACTS / "products-1440.png"), full_page=True)
@@ -90,7 +98,7 @@ with sync_playwright() as p:
     expect(page.locator("article")).to_have_count(4)
     expect(page).to_have_url(__import__("re").compile(r"brandId=14"))
     page.get_by_role("link", name="초기화", exact=True).click()
-    expect(page.locator("article")).to_have_count(12)
+    expect(page.locator("article")).to_have_count(len(products))
     page.locator("#product-search").fill("Dunk Low Panda")
     page.get_by_role("button", name="검색 적용").click()
     expect(page.locator("article")).to_have_count(1)
@@ -99,7 +107,6 @@ with sync_playwright() as p:
 
     available = next(item for item in products if item["status"] == "ON_SALE" and not item["soldOut"])
     sold_out = next(item for item in products if item["status"] == "ON_SALE" and item["soldOut"])
-    stopped = next(item for item in products if item["status"] == "STOPPED")
     page.goto(BASE + "/products/" + str(available["id"]), wait_until="networkidle")
     expect(page.get_by_role("heading", name=available["name"], exact=True)).to_be_visible()
     expect(page.get_by_text(available["price"].__format__(",") + "원", exact=True)).to_be_visible()
@@ -115,10 +122,18 @@ with sync_playwright() as p:
     page.goto(BASE + "/products/" + str(sold_out["id"]), wait_until="networkidle")
     expect(page.locator("fieldset button:enabled")).to_have_count(0)
     expect(page.get_by_text("모든 사이즈가 품절되었습니다.", exact=True)).to_be_visible()
-    page.goto(BASE + "/products/" + str(stopped["id"]), wait_until="networkidle")
-    expect(page.locator("fieldset button:enabled")).to_have_count(0)
-    expect(page.get_by_text("판매가 중지된 상품입니다.", exact=True)).to_be_visible()
-    record("sold_out_and_stopped_states_follow_api_contract")
+    record("sold_out_product_state_follows_api_contract")
+
+    assert STOPPED_PRODUCT_ID, (
+        "Set KIX_STOPPED_PRODUCT_ID to the database ID of the seeded STOPPED product; "
+        "the public catalog intentionally no longer exposes that ID."
+    )
+    assert STOPPED_PRODUCT_ID.isdecimal(), STOPPED_PRODUCT_ID
+    stopped_response = page.request.get(BASE + "/api/products/" + STOPPED_PRODUCT_ID)
+    assert stopped_response.status == 404, (STOPPED_PRODUCT_ID, stopped_response.status)
+    page.goto(BASE + "/products/" + STOPPED_PRODUCT_ID, wait_until="networkidle")
+    expect(page.get_by_role("alert")).to_contain_text("상품을 찾을 수 없습니다.")
+    record("stopped_product_is_hidden_and_detail_returns_404")
 
     for width, expected_columns in [(1440, 4), (768, 3), (390, 2), (320, 2)]:
         page.set_viewport_size({"width": width, "height": 900})
