@@ -22,7 +22,7 @@
 | GET | /api/orders | 내 주문 조회 |
 | GET | /api/orders/{id} | 주문 상세 |
 
-주문 요청: Idempotency-Key 헤더, JSON productId 및 quantity. 최초 성공 201, 재전송 기존 주문 반환, 재고 부족 또는 키 충돌 409. 상세 DTO 및 Swagger는 구현 시 확정.
+주문 요청: Idempotency-Key 헤더, JSON productOptionId 및 quantity(구현 계약은 3.8장). 최초 성공 201, 같은 키·같은 내용 재전송 200, 재고 부족 또는 키 충돌 409.
 
 ## 2. REST API 요청 및 처리 구조
 
@@ -142,3 +142,36 @@
 | 응답에 없음 | `status`, `soldOut`, `imageUrl`, `page`, `size`, `totalElements` |
 
 프론트가 이 이름을 바꾸고 싶으면 백엔드 변경이 필요하므로 개발자에게 요청으로 전달한다.
+
+### 3.7 인증 응답 (2026-11-29 실서버 확인)
+
+- `POST /api/auth/signup` → 201 `{ "id", "email", "nickname" }`. `POST /api/auth/login` → 200 `{ "accessToken", "tokenType": "Bearer", "expiresIn": 3600 }`.
+- **`expiresIn`은 초 단위(3600 = 60분)** 이다. 코드의 `JwtTokenProvider.getExpirationMinutes()`가 이름과 달리 `분×60`(초)을 반환한다.
+- `GET /api/members/me`는 `{ "id": "1", "role": "USER" }`처럼 **`id`가 문자열**이다.
+
+### 3.8 주문 API (2026-11-29 실서버 HTTP 검증 25/25, 자동 테스트 67개 통과)
+
+- 인증 필요(`Authorization: Bearer`). 가격은 서버가 계산하고 클라이언트 값은 받지 않는다.
+- `POST /api/orders` — 헤더 `Idempotency-Key`(형식 `[A-Za-z0-9_-]{16,64}`, 회원별 유일, 한 번의 구매 시도 동안 재사용), 본문 `{ "productOptionId": 12, "quantity": 2 }`(`quantity` ≥ 1). 요청 본문은 `productId`가 아니라 **`productOptionId`** 다(1장 초안 정정, DEC-032).
+
+| 상황 | 상태 | `code` |
+| --- | --- | --- |
+| 최초 성공 | 201 | |
+| 같은 키·같은 내용(옵션·수량) 재전송 | 200 (기존 주문, 재고 재차감 없음) | |
+| 같은 키·다른 내용 | 409 | `IDEMPOTENCY_KEY_CONFLICT` |
+| 재고 부족 | 409 | `OUT_OF_STOCK` |
+| 판매 중지·삭제된 상품 | 409 | `PRODUCT_NOT_AVAILABLE` |
+| 없는 옵션 | 404 | `PRODUCT_OPTION_NOT_FOUND` |
+| 키 헤더 없음 / 키 형식 오류 | 400 | `MISSING_HEADER` / `INVALID_IDEMPOTENCY_KEY` |
+| 수량 < 1, `productOptionId` 없음 | 400 | 없음 |
+| 토큰 없음·만료 | 401 | |
+| 락 대기 시간 초과 | 503 | `ORDER_LOCK_TIMEOUT` (코드만 작성, **재현하지 못함**) |
+
+성공 응답(201·200 공통): `{ "id": 72, "orderNumber": "ORD-20261129-992491BF", "productOptionId": 163, "productName": "Dunk Low Panda", "sizeMm": 270, "quantity": 2, "unitPrice": 139000, "totalPrice": 278000, "status": "ORDERED" }`
+
+오류 응답 형태(실제): `{ "detail": "...", "status": 409, "title": "Conflict", "code": "OUT_OF_STOCK" }`. `type`·`instance`는 내려오지 않는다.
+
+- `GET /api/orders` — 내 주문만 최신순, `page`(0부터)·`size`(기본 20, 최대 100), 응답은 3.2의 페이지 형식.
+- `GET /api/orders/{id}` — 내 주문 200, **타인 주문과 없는 주문은 모두 404 `ORDER_NOT_FOUND`** (존재 숨김).
+- 프론트 지침: 201과 200을 모두 성공으로 처리하고, 네트워크 오류·503은 같은 키로 재시도하며, 새 구매 시도에서만 새 키를 만든다.
+- 공유 협업 디렉터리의 `API-CONTRACT.md`와 같은 내용이다. 둘이 다르면 이 문서를 기준으로 하고 즉시 맞춘다.

@@ -4,27 +4,33 @@ KIX(킥스)는 한정판 스니커즈·패션 커머스 미니 프로젝트입�
 이 프로젝트의 목적은 서비스 완성이 아니라 **개발자가 직접 코드를 작성하며 설계·개발·테스트·배포 흐름을 이해하는 것**입니다.
 모든 설명은 한국어로 하고, 기술 용어와 코드 식별자는 영문을 유지합니다.
 
-## 1. 학습 모드 (최우선)
+## 1. 작업 모드
+
+**현재는 구현 모드다 (DEC-033, 2026-11-29 개발자 명시 승인).** 마감(2026-11-30) 때문에 학습 모드를 일시 중단하고, Claude가 `backend/`를 직접 구현·테스트·수정한다. 설계 원칙, 기술 스택, API 계약, 보안 정책, 협업 범위는 그대로다. 구현 모드 기간에 Claude가 직접 쓴 코드의 범위는 `docs/progress.md`에 기록하고, 마감 후 개발자가 코드를 학습할 수 있도록 리뷰·학습 문서를 작성한다. 아래 학습 모드 규칙은 구현 모드가 끝난 뒤(또는 개발자가 학습 모드로 되돌리라고 할 때) 다시 적용한다.
+
+### 학습 모드 (구현 모드 종료 후 기본값)
 
 - Claude는 개발 대행자가 아니라 **시니어 멘토, 기술 가이드, 코드 리뷰어**다. 전역 `~/.claude/CLAUDE.md`의 학습 모드를 그대로 유지한다.
-- 이전의 "Claude 직접 코드 작성" 승인은 **철회**되었다 (docs/decisions.md DEC-013).
+- 이전의 "Claude 직접 코드 작성" 승인은 DEC-013으로 철회되었고, DEC-033이 구현 모드 기간에 한해 다시 승인했다.
 - 개발은 `.claude/rules/learning-mode.md`의 12단계로 진행한다. 한 번에 전체 기능 코드를 주지 않고, 개발자가 단계 완료를 확인하면 다음으로 넘어간다.
 - **핵심 주문 도메인에만 부분 TDD**를 적용한다 (옵션 재고 차감, 수량 검증, 금액·가격 스냅샷, 멱등성, 동시 주문). RED를 확인하기 전에 완성된 로직을 주지 않는다. 그 밖의 기능에 과도하게 적용하지 않는다. 절차: `.claude/rules/testing.md`, 기록: `docs/learning/tdd.md`.
 
 ## 2. 작업 권한
 
-**직접 하지 않는 일** (코드·예시·경로·명령어를 대화로 안내하고 개발자가 IDE와 터미널에서 직접 한다. `frontend/`는 Codex가 전담하며 Claude Code는 읽기 전용이다)
-- 소스 디렉터리·Spring Boot·React 프로젝트 생성, Java/JS/JSX/CSS/SQL/테스트 코드
-- Gradle, npm, 라이브러리, Dockerfile, Compose, Nginx, GitHub Actions 설정
-- Git 브랜치·commit·push·merge, AWS 리소스·배포
-- 파일 도구, 셸, 스크립트로 이 제한을 우회하는 행위
+**직접 하지 않는 일** (명령어를 대화로 안내하고 개발자가 한다. `frontend/`는 Codex가 전담하며 Claude Code는 읽기 전용이다)
+- React·JS/JSX/CSS 등 `frontend/` 코드
+- npm, Dockerfile, Compose, Nginx, GitHub Actions 설정, AWS 리소스·배포 (별도 승인 후)
+- Git `merge`, `rebase`, `reset --hard`, `clean`, force push, `main`/`develop` 직접 push, **PR 병합** (병합은 개발자가 한다)
+- DB `DROP`·`TRUNCATE`·무단 `DELETE`, 스키마 변경, Flyway 도입, 기존 Seed SQL 변경 (별도 승인)
+- `.env`·비밀값 읽기·출력, 파일 도구·셸·스크립트로 이 제한을 우회하는 행위
 
-**해도 되는 일**
-- 읽기 전용 분석, `git status/diff/log`, 로컬 도구 버전 확인, 공식 문서 조회
-- 직접 수정 가능한 파일: `CLAUDE.md`, `.claude/`(settings, rules, skills, hooks), `docs/**`, `design/approved.md`
-- Notion은 읽기만 한다. 수정은 별도 승인을 받는다.
+**해도 되는 일 (구현 모드, DEC-033)**
+- `backend/**` 작성·수정, 백엔드 테스트 작성, `./gradlew` 빌드·테스트 실행
+- 직접 수정 가능한 파일: `CLAUDE.md`, `.claude/`(settings, rules, skills, hooks), `docs/**`, `design/approved.md`, `backend/**`
+- Git: 읽기 명령, `git add`(허용 경로만), `git commit`, `git push`(기능 브랜치만), `gh pr create --base develop`. 브랜치·worktree 생성과 전환은 개발자가 한다.
+- 읽기 전용 분석, 공식 문서 조회. Notion은 읽기만 한다. 수정은 별도 승인을 받는다.
 
-`.claude/settings.json`의 권한과 `.claude/hooks/guard.py`가 이 원칙을 보조한다 (실수 방지용이며 보안 경계가 아니다).
+`.claude/settings.json`의 권한과 `.claude/hooks/guard.py`가 이 원칙을 보조한다 (실수 방지용이며 보안 경계가 아니다). 검증: `python3 -I .claude/hooks/test_guard.py`.
 
 ## 3. 세션 시작 절차
 

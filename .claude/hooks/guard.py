@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""KIX 학습 모드 보조 가드 (Claude Code PreToolUse 전용).
+"""KIX 구현 모드 보조 가드 (Claude Code PreToolUse 전용). DEC-033: backend/ 구현 허용.
 
-Claude Code가 소스 코드·개발 환경·Git·배포 작업을 직접 하려는 시도를 막는다.
+Claude Code가 frontend·인프라·Git 변경·배포 작업을 직접 하려는 시도를 막는다.
 이 스크립트는 .claude/settings.json 의 hook 으로만 실행되므로 Codex, IDE, 개발자
 터미널에는 영향이 없다. 보안 경계가 아니라 실수 방지용이다. 막히면 exit 2.
 
 수정 허용 범위(이 저장소와 같은 저장소의 모든 worktree에 동일 적용):
-  CLAUDE.md, design/approved.md, .claude/**, docs/**
-그 밖의 경로(backend, frontend, infra, .github, .git 등)는 Claude Code가 수정하지 않는다.
+  CLAUDE.md, design/approved.md, .claude/**, docs/**, backend/**, infra/**, .github/**, .env.example
+그 밖의 경로(frontend, .env, .git 등)는 Claude Code가 수정하지 않는다.
+빌드·테스트(gradle)와 Git 읽기 명령(worktree list, branch --list, rev-list 등)은 허용한다.
+Git은 add(허용 경로만)·commit·push와 gh pr create(base=develop)까지 허용한다.
+병합·reset·clean·rebase·force push·main/develop/master 대상 push·PR 병합은 계속 막는다 (DEC-033).
 경로는 cd, 상대·절대 경로, .., 심볼릭 링크를 모두 실경로로 풀어서 판정한다.
 """
 import glob
 import json
 import os
 import re
+import subprocess
 import sys
 
 EDIT_TOOLS = {"Edit", "Write", "NotebookEdit", "MultiEdit"}
 VERSION_FLAGS = {"-v", "-V", "--version", "version"}
-ALLOWED_FILES = {"CLAUDE.md", "design/approved.md"}
-ALLOWED_DIRS = {".claude", "docs"}
+ALLOWED_FILES = {"CLAUDE.md", "design/approved.md", ".env.example"}
+ALLOWED_DIRS = {".claude", "docs", "backend", "infra", ".github"}
 
 MSG = (
-    "[KIX 학습 모드] {what}은(는) 개발자가 직접 수행합니다. "
-    "코드·설정·명령어는 대화에서 예시로 안내하세요. (.claude/rules/learning-mode.md)"
+    "[KIX 구현 모드] {what}은(는) 개발자가 직접 수행합니다. "
+    "backend/ 구현·빌드·테스트만 허용됩니다. 나머지는 명령어를 안내하세요. (DEC-033)"
 )
 MSG_FRONTEND = (
     "[KIX 가드] '{what}': frontend/는 Codex가 전담하며 Claude Code는 읽기 전용입니다. "
@@ -320,8 +324,12 @@ def option_value(args, names):
 GIT_READONLY = {
     "status", "diff", "log", "show", "rev-parse", "ls-files", "check-ignore", "blame", "describe",
     "shortlog", "reflog", "ls-tree", "cat-file", "grep", "version", "help",
+    "rev-list", "merge-base", "for-each-ref", "show-ref", "cherry", "name-rev",
     "--version", "-v",
 }
+PROTECTED_BRANCHES = {"main", "develop", "master"}
+GH_READONLY_PR = {"view", "list", "status", "checks", "diff"}
+PUSH_FORBIDDEN_FLAGS = {"-f", "--force", "--delete", "-d", "--mirror", "--all", "--prune"}
 GIT_BRANCH_WRITE = {
     "-d", "-D", "-m", "-M", "-c", "-C", "-f", "-u", "--delete", "--move",
     "--copy", "--force", "--set-upstream-to", "--unset-upstream",
@@ -355,15 +363,87 @@ PROTECTED = re.compile(
 )
 
 
-def check_git(args):
+def current_branch(workdir):
+    """workdir의 현재 브랜치 이름. 확인할 수 없으면 None."""
+    try:
+        r = subprocess.run(["git", "-C", workdir, "rev-parse", "--abbrev-ref", "HEAD"],
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def require_feature_branch(workdir, what):
+    branch = current_branch(workdir) if workdir else None
+    if branch is None:
+        deny("%s (현재 브랜치를 확인할 수 없음)" % what)
+    if branch in PROTECTED_BRANCHES:
+        deny("%s (보호 브랜치 %s)" % (what, branch))
+    return branch
+
+
+def check_git_add(rest, cwd, project):
+    flags = [a for a in rest if a.startswith("-") and a != "--"]
+    if flags:
+        deny("Git 명령(git add %s: 경로를 직접 지정해야 합니다)" % " ".join(flags))
+    paths = positional(rest)
+    if not paths:
+        deny("Git 명령(git add: 경로 없음)")
+    for p in paths:
+        check_target(p, cwd, project, "스테이징(backend·docs·.claude·CLAUDE.md만 허용)", False, True)
+
+
+def check_git_commit(rest, workdir):
+    for a in rest:
+        if a in ("--amend", "--no-verify", "--all", "--no-gpg-sign"):
+            deny("Git 명령(git commit %s)" % a)
+        if a.startswith("-") and not a.startswith("--"):
+            for ch in a[1:]:
+                if ch in "mFcC":  # 이 글자 뒤는 옵션 값이다
+                    break
+                if ch in "an":  # -a(추적 파일 전부 스테이징), -n(--no-verify)
+                    deny("Git 명령(git commit %s)" % a)
+    require_feature_branch(workdir, "Git 명령(git commit)")
+
+
+def check_git_push(rest, workdir):
+    for a in rest:
+        if a in PUSH_FORBIDDEN_FLAGS or a.startswith("--force") or a.startswith("--delete"):
+            deny("Git 명령(git push %s)" % a)
+    branch = require_feature_branch(workdir, "Git 명령(git push)")
+    pos = positional(rest, ("--repo", "-o", "--push-option", "--receive-pack", "--exec"))
+    for spec in pos[1:]:
+        if spec.startswith("+"):
+            deny("Git 명령(git push +refspec: 강제 push)")
+        dst = spec.split(":")[-1]
+        dst = dst[len("refs/heads/"):] if dst.startswith("refs/heads/") else dst
+        if dst == "HEAD":
+            dst = branch
+        if dst in PROTECTED_BRANCHES or spec.startswith(":"):
+            deny("Git 명령(git push %s: 보호 브랜치 또는 원격 삭제)" % spec)
+
+
+def check_git(args, cwd=None, project=None):
+    workdir = cwd
     while args and args[0].startswith("-") and args[0] not in VERSION_FLAGS:
+        if args[0] == "-C" and len(args) > 1:
+            workdir = os.path.realpath(os.path.join(cwd or os.getcwd(), os.path.expanduser(args[1])))
         args = args[2:] if args[0] in ("-C", "-c") else args[1:]
     sub = args[0] if args else ""
     rest = args[1:]
     if sub in GIT_READONLY:
         return
-    if sub == "branch" and all(a.startswith("-") and a not in GIT_BRANCH_WRITE for a in rest):
+    if sub == "branch" and not any(a in GIT_BRANCH_WRITE for a in rest) and (
+            all(a.startswith("-") for a in rest) or any(a in ("--list", "-l") for a in rest)):
         return
+    if sub == "worktree" and rest[:1] == ["list"]:
+        return
+    if sub == "add":
+        return check_git_add(rest, workdir, project)
+    if sub == "commit":
+        return check_git_commit(rest, workdir)
+    if sub == "push":
+        return check_git_push(rest, workdir)
     if sub == "remote" and rest in ([], ["-v"]):
         return
     if sub == "config" and rest and rest[0] in ("--get", "--get-all", "--list", "-l"):
@@ -371,26 +451,85 @@ def check_git(args):
     deny("Git 명령(git %s)" % sub)
 
 
-def check_program(prog, args):
+COMPOSE_VALUE_FLAGS = ("-f", "--file", "-p", "--project-name", "--project-directory", "--profile",
+                       "--env-file", "--ansi", "--parallel")
+COMPOSE_FREE = {"version", "ps", "config", "ls", "logs", "images", "build", "port"}
+COMPOSE_VERIFY_ONLY = {"up", "down", "stop", "start", "restart"}
+KIX_CONTAINER = re.compile(r"kix[\w.-]*")
+
+
+def check_compose(args):
+    """docker compose. 개발 DB 스택(kix-mysql)을 보호하려고 up/down 계열은 -p kix-verify* 프로젝트에서만 허용한다."""
+    words = positional(args, COMPOSE_VALUE_FLAGS)
+    sub = words[0] if words else ""
+    if sub in COMPOSE_FREE:
+        return
+    if sub in COMPOSE_VERIFY_ONLY:
+        project = option_value(args, ("-p", "--project-name")) or ""
+        if not project.startswith("kix-verify"):
+            deny("Docker Compose %s (개발 DB 보호: -p kix-verify* 프로젝트만 허용)" % sub)
+        if any(a in ("-v", "--volumes") or a.startswith(("--volumes", "--rmi")) for a in args):
+            deny("Docker Compose %s (볼륨·이미지 삭제 옵션)" % sub)
+        return
+    deny("Docker Compose 명령(%s)" % sub)
+
+
+def check_docker(prog, args):
+    if args[:1] and args[0] in VERSION_FLAGS:
+        return
+    if prog == "docker-compose":
+        return check_compose(args)
+    words = positional(args, ("--context", "-c", "-H", "--host"))
+    sub = words[0] if words else ""
+    if sub == "compose":
+        return check_compose(args[args.index("compose") + 1:])
+    if sub in DOCKER_READONLY:
+        return
+    if sub == "build":
+        if any(a in ("--push", "-o") or a.startswith("--output") for a in args):
+            deny("Docker build (--push, --output 금지)")
+        return
+    if sub == "exec":
+        rest = args[args.index("exec") + 1:]
+        names = positional(rest, ("-e", "--env", "-u", "--user", "-w", "--workdir", "--env-file"))
+        if names and KIX_CONTAINER.fullmatch(names[0]):
+            return
+        deny("Docker exec (kix 컨테이너만 허용)")
+    deny("Docker 명령(docker %s)" % sub)
+
+
+def check_gh(args):
+    if args[:1] == ["pr"] and len(args) > 1:
+        action = args[1]
+        if action in GH_READONLY_PR:
+            return
+        if action == "create":
+            base = option_value(args, ("--base", "-B"))
+            if base != "develop":
+                deny("gh pr create (--base develop 이 필요합니다)")
+            return
+    if args[:2] == ["auth", "status"] or (args and args[0] in VERSION_FLAGS):
+        return
+    deny("gh 명령(gh %s)" % " ".join(args[:2]))
+
+
+def check_program(prog, args, cwd=None, project=None):
     only_version = args and args[0] in VERSION_FLAGS
     if prog == "git":
-        check_git(args)
+        check_git(args, cwd, project)
+    elif prog == "gh":
+        check_gh(args)
     elif prog in ("npm", "pnpm", "yarn", "bun"):
         if not (args and args[0] in PACKAGE_READONLY):
             deny("패키지 관리 명령(%s)" % prog)
-    elif prog in ("npx", "gradle", "gradlew", "mvn", "mvnw", "pip", "pip3"):
+    elif prog in ("gradle", "gradlew"):
+        return  # 구현 모드: backend 빌드·테스트 허용 (DEC-033)
+    elif prog in ("npx", "mvn", "mvnw", "pip", "pip3"):
         if not only_version:
             deny("빌드·패키지 명령(%s)" % prog)
     elif prog in ("docker", "docker-compose"):
-        words = [a for a in args if not a.startswith("-") or a in VERSION_FLAGS]
-        sub = words[0] if words else ""
-        if sub == "compose" or prog == "docker-compose":
-            sub = words[1] if prog == "docker" and len(words) > 1 else (words[0] if prog == "docker-compose" and words else "")
-            if sub not in COMPOSE_READONLY:
-                deny("Docker Compose 명령")
-        elif sub not in DOCKER_READONLY:
-            deny("Docker 명령")
-    elif prog in ("aws", "terraform", "kubectl", "ssh", "scp", "rsync", "sftp", "gh"):
+        check_docker(prog, args)
+    elif prog in ("aws", "terraform", "kubectl", "ssh", "scp", "rsync", "sftp"):
         if not only_version:
             deny("배포·원격·클라우드 명령(%s)" % prog)
     elif prog == "brew":
@@ -526,7 +665,7 @@ def check_segment(words, redirs, cwd, project, depth):
                 break
     elif prog == "eval":
         scan(" ".join(args), cwd, project, depth + 1)
-    check_program(prog, args)
+    check_program(prog, args, cwd, project)
     check_mutation(prog, args, cwd, project)
     text = " ".join(words)
     if prog not in ANALYZED and MUTATION.search(text) and PROTECTED.search(text):
