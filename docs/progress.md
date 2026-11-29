@@ -23,6 +23,14 @@
 - **다음 순서**: 주문 PR(병합은 개발자) → 상품 공개 조회 정책(`STOPPED` 제외, 공개 11개) → 좋아요 → 리뷰 → 관리자 → 배포 준비(Dockerfile·Compose·Nginx·Actions·AWS 문서). P1은 배포 준비와 비교해 판단한다.
 - **미검증**: 락 타임아웃 동작(`ORDER_LOCK_TIMEOUT` 503은 코드만 작성), 토큰의 회원이 삭제된 경우(500 가능, 회원 삭제 기능 없음), 배포 빌드, 외부 브라우저 접속.
 
+## 0.1 상품 공개 조회 정책 (브랜치 `feature/product-policy`, 2026-11-29, DEC-034)
+
+- **구현 (Claude 직접 작성, 구현 모드)**: 공개 목록·검색·상세는 `ON_SALE`이고 삭제되지 않은 상품만 반환한다. `STOPPED`는 목록에서 빠지고 상세는 404. 전체 품절 상품은 `ON_SALE`이면 계속 공개(`soldOut: true`). `ProductRepository.search`·`findByIdAndStatusAndDeletedFalse`, `ProductService.getProduct`. 관리자용 `findByIdAndDeletedFalse`는 남겼다.
+- **선행 브랜치 의존**: 이 브랜치는 `feature/order`(주문 PR) 위에서 만들었다. **주문 PR을 먼저 병합**해야 한다.
+- **실제 실행 결과**: 전체 회귀 69개 통과(`kix_test`, 기존 67 + 신규 2). 실서버 HTTP 10/10(공개 12 → 11건, `STOPPED` 없음, Superstar 상세 404, 전체 품절 1906R 공개). 개발 DB `kix`는 변경하지 않았다.
+- **부수 수정**: `ProductRepositoryTest`가 실제 브랜드명 `NEW BALANCE`를 저장해 시드의 `New Balance`와 UNIQUE(대소문자 무시)에서 충돌했다. 시드가 있는 DB에서는 항상 실패하는 잠복 결함이어서 테스트 데이터 이름만 `TEST-NEW-BALANCE`로 바꿨다(단언은 그대로).
+- **미검증**: 관리자 목록(판매 중지 상품 조회)은 관리자 기능 구현 때 만든다. 프론트가 `STOPPED`에 의존하는지는 Codex 확인 대기(FE-REQ-003).
+
 ## 0. 다음 세션 시작점 (먼저 읽기)
 
 - **영역별 현황 (DEC-031)**

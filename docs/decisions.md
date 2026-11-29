@@ -424,3 +424,13 @@ Claude는 코드·설정·테스트 실행·Git·배포를 직접 하지 않는�
 - 검증: `python3 -I .claude/hooks/test_guard.py` 16개 통과(2026-11-29, 임시 저장소에서 실행). 이 가드는 Claude Code의 PreToolUse hook일 뿐 보안 경계가 아니다.
 - 한계(실제 겪은 것): 훅은 `$CLAUDE_PROJECT_DIR`(메인 폴더)의 `guard.py`를 읽고, 권한 규칙(`permissions.deny`)은 세션 시작 시 로드된다. 가드·설정을 바꾼 뒤에는 **세션을 새로 시작해야** 권한 규칙이 갱신된다. 격리 worktree 세션은 공유 작업 폴더의 파일을 수정할 수 없다.
 - 영향: 구현 모드 기간에 Claude가 직접 쓴 코드의 범위는 `docs/progress.md`에 기록한다. 구현 모드를 끝내고 학습 모드로 돌아가려면 이 항목을 대체하는 새 결정을 추가한다.
+
+## DEC-034. 상품 공개 조회는 판매 중(ON_SALE) 상품만
+
+- 상태: 확정 (2026-11-29, 개발자 지시). `06-api-spec.md` 3.2의 이전 동작("STOPPED 상품도 목록에 포함하고 `status`로 구분")을 대체한다.
+- 결정: 공개 목록·검색·브랜드 필터·`totalElements`·상세 조회는 `status = ON_SALE`이고 삭제되지 않은 상품만 대상으로 한다. 판매 중지(`STOPPED`)와 논리 삭제 상품은 목록에서 빠지고 상세는 없는 상품과 같은 404다. **전체 품절 상품은 `ON_SALE`이면 계속 공개**하고 `soldOut: true`로 표시한다. 판매 중지와 품절은 별개 개념이다.
+- 구현: `ProductRepository.search`의 JPQL에 `p.status = ON_SALE` 조건, 상세는 `findByIdAndStatusAndDeletedFalse`. 관리자 조회를 위해 `findByIdAndDeletedFalse`(판매 중지 포함)는 남겼다. 관리자 목록은 관리자 기능 구현 때 별도 쿼리로 만든다.
+- 이유: 판매 중지 상품은 구매할 수 없으므로 공개 화면에 노출하지 않는다.
+- 영향: 개발 시드 기준 공개 상품 12 → 11개(`Superstar` 제외). 프론트가 `STOPPED` 표시나 개수에 의존하면 영향(FE-REQ-003). 주문 API는 판매 중지 상품의 옵션 id로 주문하면 계속 409 `PRODUCT_NOT_AVAILABLE`이다.
+- 검증(2026-11-29, 실제 실행): 전체 회귀 69개 통과(`kix_test`), 실서버 HTTP 10/10(변경 전 서버는 12건·STOPPED 포함, 변경 후는 11건·STOPPED 없음, Superstar 상세 404, 전체 품절 1906R은 공개·`soldOut: true`).
+- 부수 발견: 기존 `ProductRepositoryTest`가 실제 브랜드명 `NEW BALANCE`를 저장해, 시드의 `New Balance`와 `uk_brands_name`(대소문자 무시)이 충돌했다. 시드가 들어 있는 DB에서는 이 테스트가 항상 실패하는 잠복 결함이었다. 테스트 데이터 이름을 `TEST-NEW-BALANCE`로 바꿔 격리했다(단언은 그대로).
