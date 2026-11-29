@@ -2,6 +2,27 @@
 
 마지막 갱신: 2026-11-28 (상품 조회 API 병합 반영. 코드 상태는 `develop` `1e96d7d`(PR #16) 기준으로 커밋 이력과 대조함)
 
+## 0.0 구현 모드 인수인계 (2026-11-29, 가장 먼저 읽기)
+
+- **모드**: 구현 모드(DEC-033). Claude가 `backend/`를 직접 구현·테스트하고 `commit`·`push`·`gh pr create --base develop`까지 한다. **PR 병합은 개발자가 한다.** 가드·권한 규칙을 바꾼 뒤에는 세션을 새로 시작해야 반영된다.
+- **작업 위치**: 브랜치 `feature/order`, worktree `/Users/seok2/Desktop/kix/.claude/worktrees/order` (`develop` 병합 커밋 `f613f74`). 메인 폴더는 `develop`이다.
+- **실제 코드 상태 (Git 대조, 2026-11-29)**
+  - `feature/order`에는 개발자가 TDD로 쓴 주문 도메인 커밋 16개가 있고 `develop`에는 아직 병합되지 않았다. `Order`, `OrderStatus`, `OrderRepository`, `OrderService`(옵션 행 락, 락 이후 키 재확인, READ COMMITTED), 예외 3종, 테스트 6종(도메인·저장소·서비스·트랜잭션·동시 주문·같은 키 동시 요청). 가격 스냅샷, 재고 차감, 수량 검증, 판매 불가 거부, 멱등성(재전송 반환·다른 내용 충돌)이 들어 있다.
+  - 이 브랜치에 Claude가 **웹 계층**을 추가했다(아래). 컨트롤러, DTO, Facade(UNIQUE 충돌 후 별도 트랜잭션 재조회), 주문 목록·상세, 주문 예외의 `ProblemDetail` 매핑.
+  - DDL에는 `UNIQUE(member_id, idempotency_key)`가 이미 있다(`V1__init.sql`).
+- **Claude가 직접 쓴 코드 (구현 모드, 2026-11-29)**: 신규 `OrderController`, `OrderFacade`, `OrderResult`, `OrderCreateRequest`, `OrderResponse`, `OrderNotFoundException`, `InvalidIdempotencyKeyException`, 수정 3개(`OrderService`는 `createOrder` 시그니처를 유지한 채 `placeOrder`·`findReplay`·`getMyOrders`·`getMyOrder` 추가, `OrderRepository`, `GlobalExceptionHandler`), 테스트 `OrderControllerTest`(MockMvc 12개), `OrderFacadeTest`(Mockito 13개), `OrderFacadeConcurrencyTest`(실제 MySQL 2개).
+- **실제 실행 결과 (2026-11-29, Java 21, MySQL 8.4 컨테이너, 테스트 전용 DB `kix_test`, HikariCP 기본 풀 10)**
+  - 전체 회귀 `cleanTest test`: **67개 통과**, 실패 0, 오류 0, skip 0.
+  - 재고 10에 서로 다른 키 100건 동시: 성공 10, 재고 부족 90, 최종 재고 0, 주문 10건. 재고 1에 같은 키 10건(서비스): 주문 1건·같은 주문번호·재고 0. Facade로 같은 시나리오: 201 1건 + 200 9건.
+  - **같은 키를 서로 다른 옵션으로 동시 요청**: 주문 1건, 진 쪽 409, 진 쪽 옵션 재고 유지. 5회 반복 모두 통과하고 매 회 UNIQUE 충돌이 실제로 발생해 "롤백 → 별도 트랜잭션 재조회" 경로를 실제 MySQL에서 확인했다.
+  - 실서버 HTTP 25/25 통과(`localhost:8081`, `kix_test`): 401, 400 3종, 201, 200 재전송, 409 3종, 404, 목록·상세·타인 404, 재고 1개에 30건 동시(201 1건, `OUT_OF_STOCK` 29건).
+  - 개발 DB `kix`는 테스트 전후 `brands=3 products=16 options=96 members=5 orders=0`으로 동일했다.
+  - 정정: 로그인 `expiresIn`은 **3600(초)** 이다(코드의 `getExpirationMinutes()`가 `분×60`을 반환). 실서버 검증이 잡은 계약 문서의 오류이며 서버 코드는 바꾸지 않았다. 메서드 이름이 오해를 부르니 마감 후 정리를 권한다.
+- 협업 공유 디렉터리(`/Users/seok2/Desktop/kix-collaboration/`): API 계약·상태·요청 파일로 Codex와 비동기 협업한다. 규칙은 그곳의 `README.md`.
+- **규칙·문서 변경**: `CLAUDE.md` 1·2장, `.claude/rules/learning-mode.md` 안내, `docs/decisions.md` DEC-033, 가드 3개 파일(`guard.py`, `settings.json`, `test_guard.py`, 테스트 16개 통과), `docs/06-api-spec.md` 3.7·3.8장.
+- **다음 순서**: 주문 PR(병합은 개발자) → 상품 공개 조회 정책(`STOPPED` 제외, 공개 11개) → 좋아요 → 리뷰 → 관리자 → 배포 준비(Dockerfile·Compose·Nginx·Actions·AWS 문서). P1은 배포 준비와 비교해 판단한다.
+- **미검증**: 락 타임아웃 동작(`ORDER_LOCK_TIMEOUT` 503은 코드만 작성), 토큰의 회원이 삭제된 경우(500 가능, 회원 삭제 기능 없음), 배포 빌드, 외부 브라우저 접속.
+
 ## 0. 다음 세션 시작점 (먼저 읽기)
 
 - **영역별 현황 (DEC-031)**
