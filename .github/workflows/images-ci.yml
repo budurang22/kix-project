@@ -1,0 +1,27 @@
+# 컨테이너 이미지가 빌드되는지만 확인한다. 이미지를 레지스트리에 올리지 않고 배포도 하지 않는다.
+# 서드파티 액션은 메이저 버전 태그로 고정했다 (커밋 SHA 고정은 미적용).
+name: Images CI
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "infra/**"
+      - ".github/workflows/images-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 백엔드 이미지 빌드
+        run: docker build -t kix-backend:ci backend
+
+      - name: 프론트엔드 이미지 빌드
+        run: docker build -f infra/frontend.Dockerfile -t kix-frontend:ci .
