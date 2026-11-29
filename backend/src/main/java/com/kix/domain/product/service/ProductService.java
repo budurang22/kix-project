@@ -4,6 +4,7 @@ import com.kix.domain.product.dto.ProductDetailResponse;
 import com.kix.domain.product.dto.ProductListResponse;
 import com.kix.domain.product.entity.Product;
 import com.kix.domain.product.entity.ProductOption;
+import com.kix.domain.product.entity.ProductStatus;
 import com.kix.domain.product.exception.ProductNotFoundException;
 import com.kix.domain.product.repository.ProductOptionRepository;
 import com.kix.domain.product.repository.ProductRepository;
@@ -42,7 +43,9 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductDetailResponse getProduct(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id).orElseThrow(ProductNotFoundException::new);
+        // 공개 상세: 판매 중지·삭제된 상품은 없는 상품과 똑같이 404로 응답한다
+        Product product = productRepository.findByIdAndStatusAndDeletedFalse(id, ProductStatus.ON_SALE)
+                .orElseThrow(ProductNotFoundException::new);
 
         List<ProductOption> options = productOptionRepository.findByProductIdOrderBySizeMmAsc(id);
 
