@@ -1,6 +1,7 @@
 package com.kix.domain.product.dto;
 
 import com.kix.domain.product.entity.ProductStatus;
+import com.kix.global.validation.VisibleText;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -12,7 +13,7 @@ import jakarta.validation.constraints.Size;
  */
 public record AdminProductUpdateRequest(
         Long brandId,
-        @Size(max = 200) @Pattern(regexp = "(?s).*\\S.*", message = "상품명은 비어 있을 수 없습니다.") String name,
+        @Size(max = 200) @Pattern(regexp = VisibleText.REGEX, message = "상품명은 보이는 글자가 있어야 합니다.") String name,
         @Min(1) Integer price,
         @Size(max = 5000) String description,
         @Size(max = 500) String imageUrl,

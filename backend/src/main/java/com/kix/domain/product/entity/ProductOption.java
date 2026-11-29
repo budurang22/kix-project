@@ -1,6 +1,7 @@
 package com.kix.domain.product.entity;
 
 import com.kix.domain.product.exception.InsufficientStockException;
+import com.kix.domain.product.exception.InvalidProductRequestException;
 import com.kix.domain.product.exception.InvalidStockException;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -71,7 +72,7 @@ public class ProductOption {
 
     public void changeSize(int sizeMm) {
         if (sizeMm < MIN_SIZE_MM || sizeMm > MAX_SIZE_MM) {
-            throw new IllegalArgumentException("사이즈는 150~350mm여야 합니다.");
+            throw new InvalidProductRequestException("사이즈는 150~350mm여야 합니다.");
         }
         this.sizeMm = sizeMm;
     }

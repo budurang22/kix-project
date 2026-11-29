@@ -3,6 +3,7 @@ package com.kix.domain.product.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kix.domain.product.exception.InvalidProductRequestException;
 import com.kix.domain.product.exception.InvalidStockException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,6 +94,26 @@ class ProductAdminDomainTest {
 
         assertThatThrownBy(() -> option.adjustStock(1)).isInstanceOf(InvalidStockException.class);
         assertThat(option.getStock()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    @DisplayName("보이지 않는 공백만 있는 상품명은 InvalidProductRequestException이고 기존 이름은 그대로다")
+    void invisibleNameIsRejected() {
+        Product product = newProduct();
+
+        for (String invisible : new String[] {" ", "　", " ", "​", "", "   "}) {
+            assertThatThrownBy(() -> product.update(invisible, null, null, null))
+                    .isInstanceOf(InvalidProductRequestException.class)
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> Product.requireValidName(invisible))
+                    .isInstanceOf(InvalidProductRequestException.class);
+        }
+        assertThatThrownBy(() -> Product.requireValidName(null)).isInstanceOf(InvalidProductRequestException.class);
+        assertThatThrownBy(() -> Product.requireValidPrice(0)).isInstanceOf(InvalidProductRequestException.class);
+        assertThat(product.getName()).isEqualTo("덩크 로우");
+
+        product.update("덩크　로우 😀", null, null, null);
+        assertThat(product.getName()).isEqualTo("덩크　로우 😀");
     }
 
     @Test

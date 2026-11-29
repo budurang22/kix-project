@@ -178,6 +178,41 @@ class AdminProductControllerTest {
         assertThat(productRepository.count()).as("검증에 실패한 요청은 상품을 만들지 않는다").isEqualTo(before);
     }
 
+    /** 보이는 글자가 없는 입력: EM SPACE, 전각 공백, NBSP, 제로폭 공백, 그것들의 조합. */
+    private static final List<String> INVISIBLE_ONLY =
+            List.of(" ", "　", " ", "​", "  　 ​ ");
+
+    @Test
+    @DisplayName("보이지 않는 공백만 있는 상품명은 등록도 수정도 400이고 아무것도 바뀌지 않는다 (리뷰 PR #26과 같은 유형의 결함)")
+    void invisibleWhitespaceNameIsRejected() throws Exception {
+        long before = productRepository.count();
+        for (String invisible : INVISIBLE_ONLY) {
+            create("{\"brandId\": %d, \"name\": \"%s\", \"price\": 1000}".formatted(brand.getId(), invisible))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        assertThat(productRepository.count()).as("빈 이름 상품이 저장되면 안 된다").isEqualTo(before);
+
+        long id = createSimple("이름 유지 대상", 100000);
+        for (String invisible : INVISIBLE_ONLY) {
+            patchProduct(id, "{\"name\": \"%s\"}".formatted(invisible))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        mockMvc.perform(get("/api/admin/products/{id}", id).with(admin()))
+                .andExpect(jsonPath("$.name").value("이름 유지 대상"));
+    }
+
+    @Test
+    @DisplayName("글자 사이의 유니코드 공백과 이모지가 있는 상품명은 허용한다")
+    void unicodeNameIsAllowed() throws Exception {
+        String response = create("{\"brandId\": %d, \"name\": \"덩크　로우 😀\", \"price\": 1000}".formatted(brand.getId()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("덩크　로우 😀"))
+                .andReturn().getResponse().getContentAsString();
+        track(response);
+    }
+
     @Test
     @DisplayName("상품 수정: 보낸 항목만 바뀌고, 빈 문자열은 값을 지우며, 판매 상태도 바꿀 수 있다")
     void updateProduct() throws Exception {

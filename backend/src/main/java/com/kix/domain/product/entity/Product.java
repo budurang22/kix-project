@@ -1,5 +1,7 @@
 package com.kix.domain.product.entity;
 
+import com.kix.domain.product.exception.InvalidProductRequestException;
+import com.kix.global.validation.VisibleText;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -57,15 +59,11 @@ public class Product {
      */
     public void update(String name, Integer price, String description, String imageUrl) {
         if (name != null) {
-            if (name.isBlank() || name.strip().length() > 200) {
-                throw new IllegalArgumentException("상품명은 비어 있지 않고 200자 이하여야 합니다.");
-            }
+            requireValidName(name);
             this.name = name.strip();
         }
         if (price != null) {
-            if (price < 1) {
-                throw new IllegalArgumentException("가격은 1원 이상이어야 합니다.");
-            }
+            requireValidPrice(price);
             this.price = price;
         }
         if (description != null) {
@@ -73,6 +71,19 @@ public class Product {
         }
         if (imageUrl != null) {
             this.imageUrl = imageUrl.isBlank() ? null : imageUrl.strip();
+        }
+    }
+
+    /** 요청 검증(@Pattern)과 같은 기준(VisibleText)을 쓴다. 유니코드 공백만 있는 이름도 거부한다. */
+    public static void requireValidName(String name) {
+        if (!VisibleText.isPresent(name) || name.strip().length() > 200) {
+            throw new InvalidProductRequestException("상품명은 보이는 글자가 있어야 하고 200자 이하여야 합니다.");
+        }
+    }
+
+    public static void requireValidPrice(int price) {
+        if (price < 1) {
+            throw new InvalidProductRequestException("가격은 1원 이상이어야 합니다.");
         }
     }
 

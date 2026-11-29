@@ -54,6 +54,10 @@ public class AdminProductService {
     public AdminProductResponse create(AdminProductCreateRequest request) {
         Brand brand = brandRepository.findById(request.brandId()).orElseThrow(BrandNotFoundException::new);
 
+        // 요청 검증을 우회해 들어와도 빈 이름·잘못된 가격의 상품이 저장되지 않도록 도메인 규칙을 한 번 더 확인한다
+        Product.requireValidName(request.name());
+        Product.requireValidPrice(request.price());
+
         Product product = new Product(
                 brand, request.name().strip(), request.price(), blankToNull(request.description()), blankToNull(request.imageUrl()));
         if (request.status() != null) {
