@@ -1,5 +1,6 @@
 package com.kix.domain.review.controller;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,7 +20,11 @@ import com.kix.domain.product.entity.ProductOption;
 import com.kix.domain.product.repository.BrandRepository;
 import com.kix.domain.product.repository.ProductOptionRepository;
 import com.kix.domain.product.repository.ProductRepository;
+import com.kix.domain.review.dto.ReviewCreateRequest;
+import com.kix.domain.review.dto.ReviewUpdateRequest;
+import com.kix.domain.review.exception.InvalidReviewException;
 import com.kix.domain.review.repository.ReviewRepository;
+import com.kix.domain.review.service.ReviewService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +59,9 @@ class ReviewControllerTest {
 
     @Autowired
     private ReviewRepository reviewRepository;
+
+    @Autowired
+    private ReviewService reviewService;
 
     @Autowired
     private MemberRepository memberRepository;
@@ -268,6 +276,51 @@ class ReviewControllerTest {
                         .content("{\"rating\": 5, \"content\": \"x\"}"))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/products/{id}/reviews", 999_999_999L)).andExpect(status().isNotFound());
+    }
+
+    /** 보이는 글자가 없는 입력: EM SPACE, 전각 공백, NBSP, 제로폭 공백, 그것들의 조합. */
+    private static final List<String> INVISIBLE_ONLY =
+            List.of("\u2003", "\u3000", "\u00A0", "\u200B", " \u2003\u3000\u00A0\u200B ");
+
+    @Test
+    @DisplayName("보이지 않는 공백만 있는 내용은 수정도 작성도 400 ProblemDetail이고 기존 내용은 그대로다 (PR #26 지적)")
+    void invisibleWhitespaceIsRejected() throws Exception {
+        long reviewId = writeAndGetId(buyerA, 5, "원래 내용");
+
+        for (String invisible : INVISIBLE_ONLY) {
+            patchReview("{\"content\": \"" + invisible + "\"}", reviewId, buyerA)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+            write(buyerC, 5, invisible)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400));
+        }
+        // JSON 이스케이프(\\u2003)로 보낸 경우도 같다
+        patchReview("{\"content\": \"\\u2003\"}", reviewId, buyerA).andExpect(status().isBadRequest());
+
+        assertThatNoReviewsBy(buyerC);
+        mockMvc.perform(get("/api/members/me/reviews").with(auth(buyerA)))
+                .andExpect(jsonPath("$.content[0].content").value("원래 내용"));
+    }
+
+    @Test
+    @DisplayName("글자 사이의 유니코드 공백과 이모지가 있는 정상 내용은 허용한다")
+    void unicodeContentIsAllowed() throws Exception {
+        write(buyerC, 4, "안녕\u3000하세요 😀")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value("안녕\u3000하세요 😀"));
+    }
+
+    @Test
+    @DisplayName("요청 검증을 우회해 서비스에 들어와도 도메인이 InvalidReviewException으로 막는다 (500이 되지 않도록 400 대상 예외)")
+    void domainRejectsEvenIfValidationIsBypassed() throws Exception {
+        long reviewId = writeAndGetId(buyerA, 5, "원래 내용");
+
+        assertThatThrownBy(() -> reviewService.update(buyerA.getId(), reviewId, new ReviewUpdateRequest(null, "\u2003")))
+                .isInstanceOf(InvalidReviewException.class);
+        assertThatThrownBy(() -> reviewService.create(buyerC.getId(), product.getId(), new ReviewCreateRequest(5, "\u3000")))
+                .isInstanceOf(InvalidReviewException.class);
+        assertThatNoReviewsBy(buyerC);
     }
 
     private ResultActions write(Member who, int rating, String content) throws Exception {

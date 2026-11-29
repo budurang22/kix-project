@@ -2,6 +2,8 @@ package com.kix.domain.review.entity;
 
 import com.kix.domain.member.entity.Member;
 import com.kix.domain.product.entity.Product;
+import com.kix.domain.review.exception.InvalidReviewException;
+import com.kix.global.validation.VisibleText;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -70,7 +72,7 @@ public class Review {
     /** 바꿀 값만 넘긴다(null이면 그대로 둔다). */
     public void update(Integer rating, String content) {
         if (rating == null && content == null) {
-            throw new IllegalArgumentException("수정할 평점 또는 내용이 필요합니다.");
+            throw new InvalidReviewException("수정할 평점 또는 내용이 필요합니다.");
         }
         if (rating != null) {
             validateRating(rating);
@@ -88,13 +90,14 @@ public class Review {
 
     private static void validateRating(int rating) {
         if (rating < MIN_RATING || rating > MAX_RATING) {
-            throw new IllegalArgumentException("평점은 1~5여야 합니다.");
+            throw new InvalidReviewException("평점은 1~5여야 합니다.");
         }
     }
 
+    /** 요청 검증(@Pattern)과 같은 기준(VisibleText)을 쓴다. 유니코드 공백만 있는 내용도 걸러낸다. */
     private static void validateContent(String content) {
-        if (content == null || content.isBlank() || content.strip().length() > MAX_CONTENT_LENGTH) {
-            throw new IllegalArgumentException("내용은 비어 있지 않고 1000자 이하여야 합니다.");
+        if (!VisibleText.isPresent(content) || content.strip().length() > MAX_CONTENT_LENGTH) {
+            throw new InvalidReviewException("내용은 보이는 글자가 있어야 하고 1000자 이하여야 합니다.");
         }
     }
 }
