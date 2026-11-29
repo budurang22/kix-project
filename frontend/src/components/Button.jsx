@@ -5,12 +5,18 @@ export default function Button({
   type = 'button',
   ...props
 }) {
+  const classes = [
+    'inline-flex min-h-11 items-center justify-center rounded-button px-5 py-3 text-center font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+    variant === 'primary'
+      ? 'bg-accent text-primary hover:bg-[#c7ed24]'
+      : 'border border-primary bg-background hover:bg-surface',
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <button
-      type={type}
-      className={`min-h-11 px-5 py-3 font-bold disabled:cursor-not-allowed disabled:opacity-40 ${variant === 'primary' ? 'bg-accent text-primary' : 'border border-primary bg-background'} ${className}`}
-      {...props}
-    >
+    <button type={type} className={classes} {...props}>
       {children}
     </button>
   );

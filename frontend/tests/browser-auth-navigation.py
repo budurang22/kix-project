@@ -29,9 +29,14 @@ with sync_playwright() as p:
         page.get_by_label('비밀번호',exact=True).fill('ui-test-password')
     page.goto(base+'/login');page.wait_for_load_state('networkidle')
     expect(page).to_have_title('로그인 | KIX.')
+    page.set_viewport_size({'width':1440,'height':900})
+    page.screenshot(path=str(artifacts/'login-1440.png'),full_page=True)
+    page.set_viewport_size({'width':390,'height':844})
+    page.screenshot(path=str(artifacts/'login-390.png'),full_page=True)
+    page.set_viewport_size({'width':1440,'height':900})
     fill_login();page.get_by_role('button',name='로그인',exact=True).click()
     expect(page.get_by_role('button',name='요청 중…',exact=True)).to_be_disabled()
-    page.get_by_role('link',name='상품 탐색',exact=True).click()
+    page.get_by_role('link',name='상품',exact=True).click()
     expect(page).to_have_title('상품 탐색 | KIX.')
     expect(page.locator('#main')).to_be_focused()
     assert held
@@ -40,11 +45,7 @@ with sync_playwright() as p:
     page.wait_for_load_state('networkidle')
     expect(page.get_by_role('link',name='로그인',exact=True)).to_be_visible()
     expect(page.get_by_role('button',name='로그아웃',exact=True)).to_have_count(0)
-    # Filtering the same page keeps keyboard focus on the query input.
-    page.get_by_placeholder('상품명 또는 브랜드').fill('로우')
-    page.get_by_placeholder('상품명 또는 브랜드').press('Enter')
-    expect(page.locator('article')).to_have_count(3)
-    expect(page.get_by_placeholder('상품명 또는 브랜드')).to_be_focused()
+    # Product keyword and brand filtering are exercised against live API in browser-design-live.py.
     mode['value']='bad-login'
     page.get_by_role('link',name='로그인',exact=True).click()
     fill_login();before=calls.count('auth/login')
@@ -53,6 +54,10 @@ with sync_playwright() as p:
     assert calls.count('auth/login')==before+1
     page.get_by_role('link',name='회원가입',exact=True).click()
     expect(page).to_have_title('회원가입 | KIX.')
+    page.screenshot(path=str(artifacts/'signup-1440.png'),full_page=True)
+    page.set_viewport_size({'width':390,'height':844})
+    page.screenshot(path=str(artifacts/'signup-390.png'),full_page=True)
+    page.set_viewport_size({'width':1440,'height':900})
     page.get_by_label('이메일',exact=True).fill('ui@example.com')
     page.get_by_label('비밀번호',exact=True).fill('ui-test-password')
     page.get_by_label('닉네임',exact=True).fill('테스트')
