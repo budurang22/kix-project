@@ -411,3 +411,16 @@ Claude는 코드·설정·테스트 실행·Git·배포를 직접 하지 않는�
 - 미확인: `FOR SHARE` 잠금이 없는 행의 삽입을 막는지(5.2.1에서 쓰지 않기로 함), 격리 수준 지정 방법(`@Transactional(isolation = ...)`)과 락 타임아웃 힌트의 MySQL 동작은 구현 시 공식 문서로 확인해 `references.md`에 기록한다.
 - 구현 구조: 컨트롤러 → (트랜잭션 없는) 주문 Facade → `@Transactional` 주문 서비스. Facade가 키 충돌 예외 처리와 재조회를 맡는다.
 - 영향: 요청 본문은 `productOptionId`, `quantity`다(`06-api-spec.md` 1장 초안의 `productId`는 구현 시 3장 계약으로 바로잡는다). 업무 오류 구분은 `ProblemDetail`의 `code` 속성을 쓴다(제안, 구현 시 확정).
+
+## DEC-033. 구현 모드 전환 (백엔드 직접 구현, 학습 모드 일시 중단)
+
+- 상태: 확정 (2026-11-29, 개발자 명시 승인). DEC-013(직접 구현 철회)을 **구현 모드 기간에 한해** 대체한다.
+- 배경: 제출 마감(2026-11-30)까지 시간이 부족하다. 학습 모드(예시 제공 → 개발자 직접 타이핑 → 리뷰)로는 P0 범위(주문 API, 동시성·멱등성 검증, 상품 공개 정책, 배포 가능한 빌드)를 끝내기 어렵다.
+- 결정: Claude Code가 `backend/`를 직접 구현·테스트·수정하고, 오류 수정과 재실행을 승인 없이 진행한다. 구현이 끝난 뒤 개발자가 설명할 수 있도록 핵심 주문 로직·동시성·멱등성의 코드 리뷰와 학습 문서를 작성한다.
+- 유지하는 것: 기술 스택(Java 21, Boot 4.2.0, MySQL 8.4), 도메인 패키지 구조, API 계약(`docs/06-api-spec.md`), 인증·보안 정책(DEC-024), DEC-032의 주문 처리 순서, `frontend/` 읽기 전용(Codex 전담, DEC-031), 비밀값 보호, DB 데이터 보존(`DROP`·`TRUNCATE`·무단 `DELETE` 금지, `ddl-auto=none`, Flyway 미도입, 기존 Seed SQL 변경 금지), 부분 TDD(테스트를 약화하거나 삭제해 통과시키지 않는다).
+- 변경한 것(`guard.py`, `settings.json`, `test_guard.py`): ① `backend/` 수정 허용(`Edit(./backend/**)` 거부 규칙 삭제) ② `gradle`·`gradlew` 실행 허용 ③ 읽기 전용 Git 확장(`worktree list`, `branch --list`, `rev-list`, `merge-base` 등) ④ `git add`(허용 경로만, `-A`/`.` 금지), `git commit`(`--amend`·`-a`·`--no-verify` 금지, main·develop·master 브랜치 금지), `git push`(force·삭제·`--all`·보호 브랜치 금지), `gh pr create --base develop`, `gh pr view|list|status|checks|diff` 허용. **2026-11-29 확대(개발자 승인, 가드 v4)**: ⑤ 수정·`git add` 허용 경로에 `infra/`, `.github/`, `.env.example` 추가(`Edit(./infra/**)`·`Edit(./.github/**)`·`Edit(./.env.example)` 거부 규칙 삭제) ⑥ `docker build`(`--push`·`--output` 금지), 컨테이너 이름이 `kix`로 시작하는 `docker exec`(테스트 DB 구성용), `docker compose` 조회·`build`, 그리고 `up/down/stop/start/restart`는 **`-p kix-verify*` 프로젝트에서만** 허용(개발 DB 스택 `kix-mysql` 보호, `-v`·`--volumes`·`--rmi` 금지).
+- 계속 막는 것: `frontend/`·`.env`(실제 비밀 파일) 수정, `.env` 읽기, `git merge`·`rebase`·`reset`·`clean`·`stash`·브랜치 전환·worktree 생성/삭제, `gh pr merge`, `docker run/rm/volume/system prune/push/login`, npm·aws·ssh 등 패키지·배포 명령. **PR 병합은 개발자가 한다.** AWS 리소스 생성, 운영 배포, GitHub Secrets, 실제 배포를 실행하는 Actions 트리거는 승인되지 않았다.
+- DB 정책(2026-11-29 승인): 개발 DB `kix`의 데이터와 스키마는 바꾸지 않는다. 테스트는 전용 DB `kix_test`(앱 계정 권한은 `SELECT, INSERT, UPDATE, DELETE`만)에서 실행하고, 대상 DB는 `MYSQL_DATABASE=kix_test` 환경변수로 지정한다(`application.properties`의 `${MYSQL_DATABASE:kix}`). 기존 `.env`는 값을 출력하지 않고 불러와서만 쓴다.
+- 검증: `python3 -I .claude/hooks/test_guard.py` 16개 통과(2026-11-29, 임시 저장소에서 실행). 이 가드는 Claude Code의 PreToolUse hook일 뿐 보안 경계가 아니다.
+- 한계(실제 겪은 것): 훅은 `$CLAUDE_PROJECT_DIR`(메인 폴더)의 `guard.py`를 읽고, 권한 규칙(`permissions.deny`)은 세션 시작 시 로드된다. 가드·설정을 바꾼 뒤에는 **세션을 새로 시작해야** 권한 규칙이 갱신된다. 격리 worktree 세션은 공유 작업 폴더의 파일을 수정할 수 없다.
+- 영향: 구현 모드 기간에 Claude가 직접 쓴 코드의 범위는 `docs/progress.md`에 기록한다. 구현 모드를 끝내고 학습 모드로 돌아가려면 이 항목을 대체하는 새 결정을 추가한다.
