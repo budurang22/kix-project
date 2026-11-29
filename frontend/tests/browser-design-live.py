@@ -7,7 +7,7 @@ from the catalog response.
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 BASE = os.environ.get("KIX_TEST_BASE_URL", "http://127.0.0.1:5184").rstrip("/")
@@ -92,11 +92,16 @@ with sync_playwright() as p:
     REPORT["screenshots"].append(str(ARTIFACTS / "products-1440.png"))
     record("product_list_uses_api_names_prices_and_images")
 
+    nike_products = [item for item in products if item["brandName"] == "Nike"]
+    nike_brand_ids = {item["brandId"] for item in nike_products}
+    assert nike_products and len(nike_brand_ids) == 1, nike_products
+    nike_brand_id = nike_brand_ids.pop()
+
     filters = page.get_by_role("region", name="브랜드 필터")
     expect(filters.get_by_role("button", name="Nike", exact=True)).to_be_visible()
     filters.get_by_role("button", name="Nike", exact=True).click()
-    expect(page.locator("article")).to_have_count(4)
-    expect(page).to_have_url(__import__("re").compile(r"brandId=14"))
+    expect(page.locator("article")).to_have_count(len(nike_products))
+    assert parse_qs(urlparse(page.url).query).get("brandId") == [str(nike_brand_id)], page.url
     page.get_by_role("link", name="초기화", exact=True).click()
     expect(page.locator("article")).to_have_count(len(products))
     page.locator("#product-search").fill("Dunk Low Panda")
