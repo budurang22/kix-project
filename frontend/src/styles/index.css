@@ -53,6 +53,10 @@ a {
   outline-offset: 3px;
 }
 
+#main:focus-visible {
+  outline: none;
+}
+
 img {
   display: block;
 }
