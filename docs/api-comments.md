@@ -47,7 +47,11 @@
 
 - 컬럼: `id`, `review_id`(FK, `ON DELETE CASCADE`), `member_id`(FK), `content`(VARCHAR 500), `created_at`, `updated_at`
 - 인덱스 `idx_review_comments_review_id (review_id, id)`: 리뷰별 목록을 오래된 순으로 읽을 때 정렬 없이 인덱스 순서로 읽는다.
-- **이미 운영 중인 DB에는 이 SQL을 직접 한 번 실행해야 한다.** Compose의 초기화 스크립트는 **빈 볼륨 첫 기동에서만** 실행되므로 재배포(`up -d --build`)만으로는 테이블이 생기지 않는다. 테이블 없이 새 백엔드를 띄우면 댓글 API만 500이 되고 나머지 기능은 영향이 없다.
+- **자동으로 적용되는 곳**(Flyway를 쓰지 않아 파일을 추가하는 것만으로는 적용되지 않으므로 아래를 직접 연결했다):
+  - **CI**: `.github/workflows/backend-ci.yml`이 V1 다음에 V2를 적용한다.
+  - **새 배포 DB(빈 볼륨 첫 기동)**: `infra/docker-compose.prod.yml`이 `01-init.sql`(V1) → `02-review-comments.sql`(V2) → `03-seed.sh`(데모 시드) 순서로 초기화한다.
+- **이미 운영 중인 DB에는 이 SQL을 직접 한 번 실행해야 한다.** 초기화 스크립트는 **빈 볼륨 첫 기동에서만** 실행되므로 재배포(`up -d --build`)만으로는 테이블이 생기지 않는다. 테이블 없이 새 백엔드를 띄우면 댓글 API만 500이 되고 나머지 기능은 영향이 없다.
+- 새 마이그레이션(V3...)을 만들면 CI 워크플로와 Compose 마운트에 같은 방식으로 추가해야 한다.
 
 ### 서버(EC2) 적용 명령
 
@@ -80,4 +84,6 @@ docker compose -f infra/docker-compose.prod.yml --env-file .env exec mysql \
 - 전체 회귀 `cleanTest test`: **136개 통과**, 실패 0, 오류 0, skip 0 (기존 125 + 댓글 11).
 - `ReviewCommentControllerTest` 11: 작성(구매 무관, 이메일 비노출), 검증(경계 500자), 목록(공개·오래된 순·`mine`·페이지), 본인 수정, 본인 삭제, **리뷰 삭제 시 댓글 연쇄 삭제**, 없는 리뷰·판매 중지 상품 404, 401, 유니코드 공백 400, 정상 유니코드 허용, 검증 우회 시 도메인 예외.
 - 실서버 HTTP **24/24 통과**(`localhost:8083`): 401·400(빈 내용·유니코드 공백·501자)·404, 작성·목록·페이지·`mine`, 수정·삭제와 403·404, **동시 작성 20건 모두 201·저장 21건**, 리뷰 삭제 후 댓글 목록 404.
-- 개발 DB `kix`와 서버 DB에는 적용하지 않았다(테스트 전용 DB `kix_test`에만 새 테이블을 만들었다).
+- **빈 DB에서 V1 → V2 → 시드를 순서대로 적용한 뒤 전체 회귀 136개 통과**(PR #31 검토 의견 반영, CI와 같은 조건). 테이블 8개가 만들어지고 `fk_review_comments_review_id`가 `ON DELETE CASCADE`임을 확인했다.
+- **확인하지 못한 것**: Compose의 새 마운트(`02-review-comments.sql`, `03-seed.sh`)로 **실제 빈 볼륨 컨테이너를 띄운 검증**. 이 환경에서 `docker run`이 막혀 같은 SQL을 같은 순서로 임시 DB에 적용한 것으로 대신했다. 서버에서 빈 볼륨으로 처음 띄울 때 확인해야 한다.
+- 개발 DB `kix`와 서버 DB에는 적용하지 않았다(테스트 전용 DB `kix_test`와 임시 DB `kix_init_check`에만 새 테이블을 만들었다).
