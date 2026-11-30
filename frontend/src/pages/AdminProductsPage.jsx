@@ -8,6 +8,7 @@ import { Loading, EmptyState, ErrorState } from '../components/Feedback.jsx';
 import Pagination from '../components/Pagination.jsx';
 import Modal from '../components/Modal.jsx';
 import Button from '../components/Button.jsx';
+import { adminDataSource } from '../api/admin-service.js';
 
 export default function AdminProductsPage() {
   const [params] = useSearchParams();
@@ -47,7 +48,11 @@ function AdminResults({ query, status, page }) {
     const result = await run(() => service.remove(selected.id));
     if (result) {
       setSelected(null);
-      setMessage('샘플 상품을 논리 삭제했습니다.');
+      setMessage(
+        adminDataSource === 'api'
+          ? '상품을 논리 삭제했습니다.'
+          : '샘플 상품을 논리 삭제했습니다.',
+      );
       retry();
     }
   }
@@ -57,7 +62,9 @@ function AdminResults({ query, status, page }) {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold tracking-[0.15em] text-secondary">
-            PRODUCT MANAGEMENT · MOCK
+            {adminDataSource === 'api'
+              ? 'PRODUCT MANAGEMENT · API'
+              : 'PRODUCT MANAGEMENT · MOCK'}
           </p>
           <h1 id="admin-products-heading" className="mt-2 text-3xl font-black">
             관리자 상품
@@ -67,7 +74,7 @@ function AdminResults({ query, status, page }) {
           to="/admin/products/new"
           className="inline-flex min-h-11 items-center rounded-button bg-accent px-5 py-3 font-bold"
         >
-          샘플 상품 등록
+          {adminDataSource === 'api' ? '상품 등록' : '샘플 상품 등록'}
         </Link>
       </div>
       <form
@@ -122,10 +129,13 @@ function AdminResults({ query, status, page }) {
       ) : (
         <>
           <p role="status" className="mb-4 text-sm text-secondary">
-            샘플 상품 {data.total}개
+            {adminDataSource === 'api' ? '상품' : '샘플 상품'} {data.total}개
           </p>
           {!data.items.length ? (
-            <EmptyState>조건에 맞는 샘플 상품이 없습니다.</EmptyState>
+            <EmptyState>
+              조건에 맞는 {adminDataSource === 'api' ? '상품' : '샘플 상품'}이
+              없습니다.
+            </EmptyState>
           ) : (
             <ul className="mb-8 divide-y divide-border rounded-card border border-border px-4 sm:px-6">
               {data.items.map((product) => (
@@ -143,11 +153,13 @@ function AdminResults({ query, status, page }) {
                     </h2>
                     <p className="mt-2 text-sm text-secondary">
                       {product.price.toLocaleString('ko-KR')}원 · 옵션{' '}
-                      {product.options.length}개 · 총 재고{' '}
-                      {product.options.reduce(
-                        (total, option) => total + option.stock,
-                        0,
-                      )}
+                      {product.optionCount ?? product.options.length}개 · 총
+                      재고{' '}
+                      {product.totalStock ??
+                        product.options.reduce(
+                          (total, option) => total + option.stock,
+                          0,
+                        )}
                       개
                     </p>
                   </div>
@@ -182,15 +194,18 @@ function AdminResults({ query, status, page }) {
       )}
       <Modal
         isOpen={!!selected}
-        title="샘플 상품 삭제 확인"
+        title={
+          adminDataSource === 'api' ? '상품 삭제 확인' : '샘플 상품 삭제 확인'
+        }
         onClose={() => {
           if (!isPending) setSelected(null);
         }}
       >
         <p className="break-words font-bold">{selected?.name}</p>
         <p className="mt-4 text-sm text-secondary">
-          관리자 샘플 목록에서 논리 삭제합니다. 사용자용 샘플·서버 데이터는
-          변경하지 않습니다.
+          {adminDataSource === 'api'
+            ? '상품을 논리 삭제합니다. 상품과 옵션 행 및 주문 이력은 보존되며 공개 상품 목록에서는 제외됩니다.'
+            : '관리자 샘플 목록에서 논리 삭제합니다. 사용자용 샘플·서버 데이터는 변경하지 않습니다.'}
         </p>
         {deleteError && (
           <p role="alert" className="mt-4 text-danger-text">
@@ -198,7 +213,11 @@ function AdminResults({ query, status, page }) {
           </p>
         )}
         <Button className="mt-6" disabled={isPending} onClick={handleDelete}>
-          {isPending ? '처리 중…' : '샘플 삭제 확인'}
+          {isPending
+            ? '처리 중…'
+            : adminDataSource === 'api'
+              ? '상품 삭제 확인'
+              : '샘플 삭제 확인'}
         </Button>
       </Modal>
     </section>

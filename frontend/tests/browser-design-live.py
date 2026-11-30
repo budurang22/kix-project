@@ -115,14 +115,14 @@ with sync_playwright() as p:
     page.goto(BASE + "/products/" + str(available["id"]), wait_until="networkidle")
     expect(page.get_by_role("heading", name=available["name"], exact=True)).to_be_visible()
     expect(page.get_by_text(available["price"].__format__(",") + "원", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="주문 준비 중", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="주문 확인", exact=True)).to_be_disabled()
     expect(page.get_by_text("AI 생성 데모 이미지").first).to_be_visible()
     enabled_sizes = page.locator("fieldset button:enabled")
     assert enabled_sizes.count() > 0
     assert enabled_sizes.count() < len(page.locator("fieldset button").all())
     page.screenshot(path=str(ARTIFACTS / "detail-1440.png"), full_page=True)
     REPORT["screenshots"].append(str(ARTIFACTS / "detail-1440.png"))
-    record("detail_live_price_size_stock_and_order_disabled")
+    record("detail_live_price_size_stock_and_order_waits_for_selection")
 
     page.goto(BASE + "/products/" + str(sold_out["id"]), wait_until="networkidle")
     expect(page.locator("fieldset button:enabled")).to_have_count(0)

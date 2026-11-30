@@ -30,7 +30,7 @@ export default function OrderConfirmPage() {
         </p>
         <h1 className="my-3 text-3xl font-black">주문 확인</h1>
         <EmptyState>
-          선택한 상품이 없거나 샘플 세션이 초기화되었습니다.
+          선택한 상품이 없습니다. 상품과 사이즈를 다시 선택해 주세요.
         </EmptyState>
         <Link className="mt-6 inline-block font-bold underline" to="/products">
           상품 선택으로
@@ -40,16 +40,19 @@ export default function OrderConfirmPage() {
   }
 
   const { product, option, quantity } = draft;
+  const isSample = draft.source !== 'api';
+  const requiresReselection =
+    !isSample && (error?.status === 404 || error?.status === 409);
   async function handleSubmit(event) {
     event.preventDefault();
-    if (lock.current || !hasAgreed || error?.status === 409) return;
+    if (lock.current || !hasAgreed || requiresReselection) return;
     lock.current = true;
     setIsPending(true);
     setError(null);
     try {
       const order = await submitOrder();
       if (active.current) {
-        navigate('/orders/sample/' + order.id, {
+        navigate((isSample ? '/orders/sample/' : '/orders/') + order.id, {
           replace: true,
           state: { completed: true },
         });
@@ -69,8 +72,9 @@ export default function OrderConfirmPage() {
       </p>
       <h1 className="mb-3 mt-2 text-3xl font-black sm:text-4xl">주문 확인</h1>
       <p className="mb-7 text-sm leading-relaxed text-secondary">
-        MOCK 체험입니다. 서버에 주문하지 않으며 실제 결제·배송은 발생하지
-        않습니다.
+        {isSample
+          ? 'MOCK 체험입니다. 서버에 주문하지 않으며 실제 결제·배송은 발생하지 않습니다.'
+          : '주문을 확정하면 서버에 주문이 생성되고 재고가 차감됩니다. 실제 결제·배송은 제공하지 않습니다.'}
       </p>
       <div className="mb-5 rounded-card border border-border p-4 sm:p-5">
         <p className="mb-4 text-xs font-bold tracking-wider text-secondary">
@@ -99,6 +103,7 @@ export default function OrderConfirmPage() {
           quantity,
           unitPrice: product.price,
           totalPrice: product.price * quantity,
+          source: isSample ? 'sample' : 'estimate',
         }}
       />
       <form
@@ -114,23 +119,41 @@ export default function OrderConfirmPage() {
             disabled={isPending}
             onChange={(event) => setHasAgreed(event.target.checked)}
           />
-          실제 주문이 아닌 샘플 체험임을 확인했습니다.
+          {isSample
+            ? '실제 주문이 아닌 샘플 체험임을 확인했습니다.'
+            : '주문 생성 시 재고가 차감되고 실제 결제는 진행되지 않음을 확인했습니다.'}
         </label>
         {error && (
           <p role="alert" className="text-sm text-danger-text">
             {error.message}
           </p>
         )}
+        {requiresReselection && (
+          <Link
+            to={'/products/' + product.id}
+            className="inline-flex min-h-11 items-center font-bold underline"
+          >
+            최신 사이즈·재고 다시 선택
+          </Link>
+        )}
         <Button
           type="submit"
           className="w-full"
-          disabled={!hasAgreed || isPending || error?.status === 409}
+          disabled={!hasAgreed || isPending || requiresReselection}
         >
           {isPending
-            ? '샘플 처리 중…'
+            ? isSample
+              ? '샘플 처리 중…'
+              : '주문 요청 중…'
             : error
-              ? '동일한 샘플 요청 재시도'
-              : '샘플 주문 체험'}
+              ? requiresReselection
+                ? '상품 옵션 다시 선택'
+                : isSample
+                  ? '동일한 샘플 요청 재시도'
+                  : '같은 주문으로 재시도'
+              : isSample
+                ? '샘플 주문 체험'
+                : '주문 확정'}
         </Button>
         <Link
           to={'/products/' + product.id}
@@ -141,8 +164,9 @@ export default function OrderConfirmPage() {
         </Link>
       </form>
       <p className="mt-5 text-xs leading-relaxed text-secondary">
-        표시 금액은 가상 데이터입니다. 실제 주문 연동 시 최종 금액과 재고는 서버
-        응답을 따릅니다.
+        {isSample
+          ? '표시 금액은 가상 데이터입니다.'
+          : '표시 금액은 상품 정보 기준 예상치입니다. 최종 금액과 재고는 주문 응답의 서버 계산값을 따릅니다.'}
       </p>
     </section>
   );

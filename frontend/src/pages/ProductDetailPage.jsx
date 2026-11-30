@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSampleCommerce } from '../hooks/use-sample-commerce.js';
+import { useAuth } from '../hooks/use-auth.js';
 import { getProduct } from '../api/products-api.js';
 import { useResource } from '../hooks/use-resource.js';
 import { Loading, ErrorState } from '../components/Feedback.jsx';
@@ -11,7 +12,8 @@ import ProductOptions from '../features/products/ProductOptions.jsx';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
-  return <ProductDetail key={id} id={id} />;
+  const { session } = useAuth();
+  return <ProductDetail key={`${id}:${session?.token || 'guest'}`} id={id} />;
 }
 
 function ProductDetail({ id }) {
@@ -75,18 +77,9 @@ function ProductDetail({ id }) {
           <p className="mt-5 leading-relaxed text-secondary">
             {product.description}
           </p>
-          {product.source !== 'api' && <LikeButton product={product} />}
+          <LikeButton product={product} />
           <ProductOptions product={product} />
-          {product.source === 'api' ? (
-            <section className="mt-10 border-t border-border pt-6">
-              <h2 className="font-bold">상품 리뷰</h2>
-              <p className="mt-2 text-sm leading-relaxed text-secondary">
-                리뷰 기능은 API 준비 후 제공됩니다.
-              </p>
-            </section>
-          ) : (
-            <ProductReviews product={product} />
-          )}
+          <ProductReviews product={product} />
         </section>
       </div>
     </div>

@@ -1,15 +1,22 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/use-auth.js';
 import { useSampleCommerce } from '../../hooks/use-sample-commerce.js';
 import { usePendingAction } from '../../hooks/use-pending-action.js';
+import { setProductLiked } from '../../api/engagement-api.js';
 
 export default function LikeButton({ product }) {
   const { session } = useAuth();
   const { likes, setLiked } = useSampleCommerce();
+  const [apiLiked, setApiLiked] = useState(product.liked ?? false);
+  const [apiLikeCount, setApiLikeCount] = useState(product.likeCount);
   const { run, isPending, error } = usePendingAction();
   const navigate = useNavigate();
   const location = useLocation();
-  const isLiked = likes.some((item) => item.id === product.id);
+  const isSample = product.source !== 'api';
+  const isLiked = isSample
+    ? likes.some((item) => item.id === product.id)
+    : apiLiked;
 
   function handleLike() {
     if (!session) {
@@ -18,7 +25,17 @@ export default function LikeButton({ product }) {
       });
       return;
     }
-    run(() => setLiked(product.id, !isLiked));
+    if (isSample) {
+      run(() => setLiked(product.id, !isLiked));
+      return;
+    }
+    run(async () => {
+      await setProductLiked(product.id, !isLiked);
+      setApiLiked(!isLiked);
+      if (typeof apiLikeCount === 'number')
+        setApiLikeCount((count) => Math.max(0, count + (isLiked ? -1 : 1)));
+      return true;
+    });
   }
 
   return (
@@ -29,7 +46,13 @@ export default function LikeButton({ product }) {
         disabled={isPending}
         aria-pressed={isLiked}
         aria-label={
-          (isLiked ? '샘플 좋아요 취소: ' : '샘플 좋아요: ') + product.name
+          (isSample
+            ? isLiked
+              ? '샘플 좋아요 취소: '
+              : '샘플 좋아요: '
+            : isLiked
+              ? '좋아요 취소: '
+              : '좋아요: ') + product.name
         }
         className={
           'min-h-11 w-full rounded-button border px-3 py-2 text-sm font-bold disabled:opacity-45 ' +
@@ -39,7 +62,11 @@ export default function LikeButton({ product }) {
         }
       >
         <span aria-hidden="true">{isLiked ? '♥' : '♡'}</span>{' '}
-        {isPending ? '처리 중…' : '샘플 좋아요'}
+        {isPending
+          ? '처리 중…'
+          : isSample
+            ? '샘플 좋아요'
+            : `좋아요${typeof apiLikeCount === 'number' ? ` · ${apiLikeCount}` : ''}`}
       </button>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger-text">
