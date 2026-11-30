@@ -28,9 +28,8 @@ export default function ProductOptions({ product }) {
     setQuantity(1);
   }
 
-  function handleSampleOrder() {
+  function handleOrder() {
     if (
-      !isSample ||
       !selected ||
       !canSelectOption(product, selected) ||
       quantity > selected.stock
@@ -138,15 +137,14 @@ export default function ProductOptions({ product }) {
       <Button
         className="w-full"
         disabled={
-          !isSample ||
           !selected ||
           !canSelectOption(product, selected) ||
           quantity > selected.stock
         }
-        onClick={handleSampleOrder}
+        onClick={handleOrder}
         aria-describedby="purchase-unavailable"
       >
-        {isSample ? '샘플 주문 확인' : '주문 준비 중'}
+        {isSample ? '샘플 주문 확인' : '주문 확인'}
       </Button>
       <p
         id="purchase-unavailable"
@@ -154,7 +152,7 @@ export default function ProductOptions({ product }) {
       >
         {isSample
           ? '샘플 주문 체험만 가능합니다. 실제 주문·결제·배송은 발생하지 않습니다. 로그인이 필요하며 샘플 내역은 새로고침 시 사라집니다.'
-          : '주문 API 준비 중입니다. 실제 주문 요청은 전송되지 않습니다.'}
+          : '주문을 확정하면 서버에 주문이 생성되고 재고가 차감됩니다. 실제 결제·배송은 제공하지 않습니다.'}
       </p>
     </div>
   );

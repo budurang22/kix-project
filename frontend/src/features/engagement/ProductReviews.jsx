@@ -1,9 +1,24 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useNavigate, useLocation } from 'react-router';
 import { useAuth } from '../../hooks/use-auth.js';
 import { useSampleCommerce } from '../../hooks/use-sample-commerce.js';
 import { usePendingAction } from '../../hooks/use-pending-action.js';
+import { useResource } from '../../hooks/use-resource.js';
+import { listProductReviews } from '../../api/engagement-api.js';
+import { EmptyState, ErrorState, Loading } from '../../components/Feedback.jsx';
+import Pagination from '../../components/Pagination.jsx';
 import Button from '../../components/Button.jsx';
+import ReviewEditor from './ReviewEditor.jsx';
+import ReviewCard from './ReviewCard.jsx';
 export default function ProductReviews({ product }) {
+  return product.source === 'api' ? (
+    <ApiProductReviews product={product} />
+  ) : (
+    <SampleProductReviews product={product} />
+  );
+}
+
+function SampleProductReviews({ product }) {
   const { session } = useAuth();
   const section = useRef(null);
   useEffect(() => {
@@ -63,6 +78,105 @@ export default function ProductReviews({ product }) {
     </section>
   );
 }
+
+function ApiProductReviews({ product }) {
+  const { session } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [page, setPage] = useState(0);
+  const [editingReview, setEditingReview] = useState(null);
+  const load = useCallback(
+    () => listProductReviews(product.id, { page, size: 20 }),
+    [product.id, page],
+  );
+  const { data, error, retry } = useResource(load);
+  const ownReview = data?.items.find((review) => review.mine) || null;
+  const section = useRef(null);
+
+  useEffect(() => {
+    if (window.location.hash === '#reviews') {
+      section.current?.focus({ preventScroll: true });
+      section.current?.scrollIntoView();
+    }
+  }, [product.id]);
+
+  function handleWriteReview() {
+    if (!session) {
+      navigate('/login', {
+        state: { from: location.pathname + location.search + '#reviews' },
+      });
+      return;
+    }
+    setEditingReview(ownReview || { id: null, rating: 5, content: '' });
+  }
+
+  return (
+    <section
+      ref={section}
+      id="reviews"
+      tabIndex={-1}
+      className="mt-12 border-t border-border pt-8"
+    >
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">상품 리뷰</h2>
+          {data && (
+            <p className="mt-1 text-sm text-secondary">{data.total}개</p>
+          )}
+        </div>
+        {session && (
+          <Button variant="secondary" onClick={handleWriteReview}>
+            {ownReview ? '내 리뷰 수정' : '리뷰 작성'}
+          </Button>
+        )}
+      </div>
+      <p className="mb-5 text-sm leading-relaxed text-secondary">
+        리뷰 작성은 해당 상품의 주문 이력이 필요하며 서버에서 확인합니다.
+      </p>
+      {editingReview && (
+        <ReviewEditor
+          key={editingReview.id || 'new'}
+          productId={product.id}
+          review={editingReview.id ? editingReview : null}
+          onCancel={() => setEditingReview(null)}
+          onSaved={() => {
+            setEditingReview(null);
+            retry();
+          }}
+        />
+      )}
+      {error ? (
+        <div className="mt-5">
+          <ErrorState message={error.message} onRetry={retry} />
+        </div>
+      ) : !data ? (
+        <div className="mt-5">
+          <Loading>리뷰를 불러오는 중입니다.</Loading>
+        </div>
+      ) : data.items.length ? (
+        <>
+          <ul className="mt-5 divide-y divide-border rounded-card border border-border px-4 sm:px-6">
+            {data.items.map((review) => (
+              <li key={review.id} className="py-5">
+                <ReviewCard review={review} onChanged={retry} showComments />
+              </li>
+            ))}
+          </ul>
+          <Pagination
+            page={data.page}
+            totalPages={data.totalPages}
+            onPageChange={setPage}
+          />
+        </>
+      ) : (
+        <div className="mt-5">
+          <EmptyState>아직 등록된 리뷰가 없습니다.</EmptyState>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ReviewForm({ review, productId, saveReview, onSaved, onCancel }) {
   const id = useId();
   const { run, isPending, error } = usePendingAction();

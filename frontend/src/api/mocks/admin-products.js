@@ -1,4 +1,4 @@
-import { listMockProducts } from './products.js';
+import { listMockProducts, mockBrands } from './products.js';
 import { validateSampleProduct } from '../../utils/admin-product-validation.js';
 function missing() {
   const error = new Error('관리자 샘플 상품을 찾을 수 없습니다.');
@@ -13,6 +13,9 @@ export function createSampleAdminService() {
   let sequence = 0;
   let optionSequence = 0;
   return {
+    async listBrands() {
+      return structuredClone(mockBrands.map((name) => ({ id: name, name })));
+    },
     async list({ query = '', status = '', page = 0, size = 8 } = {}) {
       const records = await initial;
       const matches = records.filter(

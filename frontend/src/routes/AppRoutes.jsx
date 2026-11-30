@@ -29,6 +29,7 @@ export default function AppRoutes() {
             <Route path="my" element={<AccountPage />} />
             <Route path="orders/confirm" element={<OrderConfirmPage />} />
             <Route path="orders/sample/:id" element={<OrderDetailPage />} />
+            <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route
               path="orders/*"
               element={<PendingPage title="주문 기능 준비 중" />}

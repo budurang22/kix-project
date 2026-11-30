@@ -171,3 +171,32 @@ KIX_TEST_BASE_URL=http://127.0.0.1:5182 python tests/browser-product-live.py
 - 실행: curl GET 목록, 기존 Python Playwright 실서버 스크립트와 임시 전체 상품 읽기 검사. 결과 JSON/모바일 캡처는 /private/tmp/kix-live-product-results/에 저장했습니다. 상품별 검사에는 별도 임시 스크립트를 사용했고 제품에 테스트용 기능을 추가하지 않았습니다.
 
 이번 결과로 이전 절의 서버 연결 대기는 해소되었습니다. 실제 상품 조회·상세·옵션·검색·필터·오류의 읽기 통합을 확인했으며, 실제 이미지와 주문·좋아요·리뷰·관리자 쓰기 통합은 여전히 후속 작업입니다. 앱 코드 변경이 없어 빌드/기존 단위 테스트는 이번 기록 작업에서 반복하지 않았습니다.
+
+
+## 실제 주문·좋아요·리뷰·댓글·관리자 API 연동 (2026-11-30)
+
+기본 `api` 모드에서는 서버 데이터를 사용합니다. `VITE_PRODUCT_DATA_SOURCE=mock`은 별도의 샘플 체험이며 실제 주문·리뷰·좋아요와 섞이지 않습니다. 관리자 모드는 기본적으로 상품 모드를 따르고 `VITE_ADMIN_DATA_SOURCE=api|mock`으로 명시할 수 있습니다. JWT는 React 메모리에만 저장되며 새로고침하면 다시 로그인해야 합니다.
+
+로컬 화면을 배포 API에 연결하려면 `frontend/`에서 실행합니다. 8081 서버는 사용하지 않습니다.
+
+```bash
+API_PROXY_TARGET=https://kix.n-e.kr VITE_PRODUCT_DATA_SOURCE=api npm run dev -- --host 127.0.0.1 --port 5188
+```
+
+- 주문: 옵션 선택 → 확인 → 실제 POST, 같은 구매 시도의 재시도는 같은 Idempotency-Key를 유지합니다. 서버가 반환한 금액으로 상세·내역을 표시하고 404/409는 최신 옵션 재선택으로 안내합니다.
+- 좋아요: 상품 상세의 liked/likeCount와 멱등 PUT/DELETE, 마이페이지 내 좋아요 목록을 사용합니다.
+- 리뷰: 공개 목록·구매 회원 작성·본인 수정/삭제·내 리뷰 목록을 연결했습니다. 판매 중지 상품의 내 리뷰도 마이페이지에서 수정·삭제할 수 있습니다.
+- 댓글: 리뷰별로 펼쳐 공개 목록·페이징을 조회하고 로그인 회원이 작성·본인 수정/삭제합니다. 리뷰 삭제 확인에는 댓글도 함께 지워진다는 안내가 있습니다.
+- 관리자: 서버 브랜드·판매 중지를 포함한 목록·등록·수정·옵션 추가·재고 증감·논리 삭제를 연결했습니다. 기존 옵션의 삭제는 지원하지 않습니다. 일부 요청만 저장된 경우 최신 상품을 다시 조회하기 전 재저장을 막습니다.
+
+검증 결과: 단위 테스트 31개, lint, 프로덕션 빌드 통과. `browser-order-api.py`, `browser-engagement-api.py`, `browser-admin-api.py`의 계약 기반 브라우저 테스트도 통과했습니다. 이 세 스크립트의 쓰기 요청은 가상 응답으로 가로채므로 실서버 검증과 구분합니다.
+
+`browser-live-commerce.py`는 **명시적으로 허용한 경우에만** 실행하는 배포 API 검증입니다. 이번에는 `https://kix.n-e.kr`로 프록시한 로컬 화면에서 실제 가입·로그인·주문·같은 키 재전송·좋아요·리뷰/댓글 CRUD·마이페이지와 1440/390/320px 화면 검증이 통과했고 브라우저 오류는 0건이었습니다. 검증용 회원 id=2, 상품 id=7의 수량 1 주문 id=1이 남습니다(주문 취소·회원 삭제 API 없음). 테스트 좋아요·리뷰·댓글은 제거했습니다. 개인 테스트 비밀번호는 저장소에 기록하지 않습니다. 재실행하면 새 회원·주문이 생기므로 일반 CI에 넣지 않습니다.
+
+```bash
+KIX_LIVE_WRITE_TEST=1 KIX_TEST_BASE_URL=http://127.0.0.1:5188 \
+PLAYWRIGHT_BROWSERS_PATH=/private/tmp/kix-playwright-browsers \
+/private/tmp/kix-browser-python/bin/python tests/browser-live-commerce.py
+```
+
+관리자 실서버 쓰기는 검증용 ADMIN 계정이 없어 실행하지 않았습니다. 관리자 CRUD와 stockDelta·브랜드 선택 유지는 계약 기반 브라우저 테스트로 확인했고, 배포 서버에서 무인증 401·일반 회원 403을 확인했습니다.

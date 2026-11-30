@@ -98,9 +98,9 @@ with sync_playwright() as p:
                 expect(page.get_by_label('선택 수량')).to_have_text('2')
         report['detail_product_id'] = str(product['id'])
         report['detail_coverage'] = {'selectable_option': bool(available and detail['status'] == 'ON_SALE' and not detail['soldOut']), 'zero_stock_option': any(option['stock'] == 0 for option in detail['options']), 'image_present': bool(detail['imageUrl'])}
-        expect(page.get_by_role('button', name='주문 준비 중', exact=True)).to_be_disabled()
+        expect(page.get_by_role('button', name='주문 확인', exact=True)).to_be_enabled()
         expect(page.get_by_role('button', name='샘플 주문 확인', exact=True)).to_have_count(0)
-        record('actual_id_detail_price_options_and_order_disabled')
+        record('actual_id_detail_price_options_and_order_entry_enabled')
         for width in [390, 320]:
             page.set_viewport_size({'width': width, 'height': 850})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
@@ -113,7 +113,7 @@ with sync_playwright() as p:
         expect(page.locator('article')).to_have_count(len(filtered['content']))
         record('keyword_and_brand_id_filter')
         outside = navigate('/products?' + urlencode({'page': listing['totalPages']}), '/api/products')
-        assert outside['content'] == []
+        assert outside['content'] == [], outside
         page.get_by_role('button', name='첫 페이지로', exact=True).click()
         expect(page.locator('article').first).to_be_visible()
         record('out_of_range_page_recovery')

@@ -66,7 +66,7 @@ with sync_playwright() as p:
     page.get_by_label('이메일',exact=True).fill('ui-test@example.com')
     page.get_by_label('비밀번호',exact=True).fill('ui-test-password')
     page.get_by_role('button',name='로그인',exact=True).click()
-    expect(page.get_by_text('선택한 상품이 없거나 샘플 세션이 초기화되었습니다.',exact=True)).to_be_visible()
+    expect(page.get_by_text('선택한 상품이 없습니다. 상품과 사이즈를 다시 선택해 주세요.',exact=True)).to_be_visible()
     # Start a fresh sample and return to its product without a document refresh.
     page.get_by_role('link',name='상품 선택으로').click()
     page.locator('article a').first.click()

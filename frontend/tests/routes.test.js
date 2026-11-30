@@ -36,6 +36,8 @@ test('SSR smoke: public routes, authenticated member, denied admin and unknown r
     assert.doesNotMatch(render('/my'), /회원 번호/);
     const session = { member: { id: '42', role: 'USER' } };
     assert.match(render('/my', session), /42/);
+    assert.match(render('/orders/72', session), /주문 상세/);
+    assert.match(render('/orders/confirm', session), /주문 확인/);
     assert.match(render('/admin', session), /접근 권한이 없습니다/);
     assert.match(
       render('/admin', { member: { id: '1', role: 'ADMIN' } }),
