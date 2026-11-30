@@ -25,7 +25,7 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/brands", "/api/reviews/*/comments").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // 관리자 상품 관리. 좋아요·리뷰의 /api/products/{id}/likes·reviews는 일반 회원 기능이라 여기에 포함하지 않는다
                         .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/*/options").hasRole("ADMIN")
