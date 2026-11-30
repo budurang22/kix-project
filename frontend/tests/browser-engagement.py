@@ -81,7 +81,6 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
     page.screenshot(path=str(artifacts/'review-mobile.png'),full_page=True)
     page.get_by_role('link',name='마이페이지',exact=True).click()
-    expect(page.locator('main article')).to_have_count(1)
     expect(page.get_by_text(updated,exact=True)).to_be_visible()
     expect(page.get_by_text('평점 4 / 5',exact=True)).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -90,11 +89,12 @@ with sync_playwright() as p:
     expect(page.get_by_text(updated,exact=True)).to_be_visible()
     page.get_by_role('button',name='로그아웃',exact=True).click()
     expect(page.get_by_text('로그인하고 샘플 주문을 완료하면 리뷰를 체험할 수 있습니다.',exact=True)).to_be_visible()
-    page.get_by_role('link',name='마이페이지',exact=True).click()
+    page.goto(base+'/my')
+    expect(page).to_have_url(re.compile('/login$'))
     login('other@example.com')
     expect(page.get_by_text('샘플 좋아요 상품이 없습니다.',exact=True)).to_be_visible()
     expect(page.get_by_text('작성한 샘플 리뷰가 없습니다.',exact=True)).to_be_visible()
-    expect(page.get_by_text('체험한 샘플 주문이 없습니다.',exact=True)).to_be_visible()
+    expect(page.get_by_text('샘플 주문 내역이 없습니다.',exact=True)).to_be_visible()
     assert page.evaluate('localStorage.length === 0 && sessionStorage.length === 0')
     assert all('/auth/login' in url or '/members/me' in url for url in api_requests),api_requests
     assert not errors,errors

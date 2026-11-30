@@ -31,6 +31,12 @@ export function mapProductSummary(value) {
     typeof dto.soldOut !== 'boolean'
   )
     invalid();
+  if (
+    (dto.likeCount !== undefined &&
+      (!Number.isSafeInteger(dto.likeCount) || dto.likeCount < 0)) ||
+    (dto.liked !== undefined && typeof dto.liked !== 'boolean')
+  )
+    invalid();
   if (dto.imageUrl != null && typeof dto.imageUrl !== 'string') invalid();
   return {
     source: 'api',
@@ -42,6 +48,8 @@ export function mapProductSummary(value) {
     imageUrl: dto.imageUrl ?? null,
     status: dto.status,
     soldOut: dto.soldOut,
+    ...(dto.likeCount === undefined ? {} : { likeCount: dto.likeCount }),
+    ...(dto.liked === undefined ? {} : { liked: dto.liked }),
   };
 }
 export function mapProductDetail(value) {

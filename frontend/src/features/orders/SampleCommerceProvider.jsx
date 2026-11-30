@@ -3,6 +3,7 @@ import { applySampleInventory } from '../../utils/product-summary.js';
 import { useAuth } from '../../hooks/use-auth.js';
 import { createSampleOrderService } from '../../api/mocks/orders.js';
 import { createSampleEngagementService } from '../../api/mocks/engagement.js';
+import { createOrder } from '../../api/orders-api.js';
 import { createOrderIntent } from './order-intent.js';
 import { SampleCommerceContext } from './sample-commerce-context.js';
 export default function SampleCommerceBoundary({ children }) {
@@ -39,25 +40,28 @@ function SampleCommerceProvider({ children }) {
   const pending = useRef(null);
   function beginOrder(product, option, quantity) {
     if (pending.current) return false;
+    const source = product.source === 'api' ? 'api' : 'sample';
     setDraft({
+      source,
       product,
       option,
       quantity,
       intent: createOrderIntent({
-        productId: product.id,
-        optionId: option.id,
-        quantity,
+        ...(source === 'api'
+          ? { productOptionId: Number(option.id), quantity }
+          : { productId: product.id, optionId: option.id, quantity }),
       }),
     });
     return true;
   }
   function submitOrder() {
-    if (!draft)
-      return Promise.reject(new Error('선택한 샘플 상품이 없습니다.'));
+    if (!draft) return Promise.reject(new Error('선택한 상품이 없습니다.'));
     if (pending.current) return pending.current;
+    const isApiOrder = draft.source === 'api';
     pending.current = draft.intent
-      .execute(service.submit)
+      .execute(isApiOrder ? createOrder : service.submit)
       .then((result) => {
+        if (isApiOrder) return result;
         setInventory((value) => ({
           ...value,
           [draft.product.id]: {
