@@ -51,8 +51,11 @@ jobs:
             fi
             sleep 2
           done
-          docker exec -i mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
-            < backend/src/main/resources/db/migration/V1__init.sql
+          # V1, V2 순서로 적용한다. 새 마이그레이션이 생기면 여기에 같은 방식으로 추가한다 (Flyway 미도입)
+          for f in V1__init.sql V2__review_comments.sql; do
+            docker exec -i mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
+              < "backend/src/main/resources/db/migration/$f"
+          done
 
       - name: 전체 테스트
         working-directory: backend
