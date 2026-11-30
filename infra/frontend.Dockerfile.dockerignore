@@ -1,0 +1,15 @@
+# 루트 컨텍스트에서 프론트 빌드에 필요 없는 것을 제외한다 (이미지 빌드 속도와 비밀값 유출 방지)
+.git
+.claude
+.github
+backend
+design
+docs
+**/node_modules
+frontend/dist
+frontend/tests
+frontend/docs
+.env
+.env.*
+**/.env
+**/.env.*

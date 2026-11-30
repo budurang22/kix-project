@@ -1,0 +1,67 @@
+# 서버(EC2) 배포용 Compose. 로컬 개발용 infra/docker-compose.yml(MySQL만, 127.0.0.1:3306)과는 별개다.
+#
+# 외부에는 frontend(Nginx)의 80만 연다. backend(8080)와 mysql(3306)은 호스트에 게시하지 않고 내부 네트워크로만 통신한다.
+# 실행:  docker compose -f infra/docker-compose.prod.yml --env-file .env up -d --build
+# 로컬 검증은 개발 DB 스택(kix-mysql)과 섞이지 않도록 반드시 프로젝트 이름을 따로 준다:
+#        docker compose -p kix-verify -f infra/docker-compose.prod.yml --env-file <검증용 env> up -d --build
+#
+# 필요한 환경변수는 .env.example 참고 (값은 서버의 .env에만 둔다. Git에 올리지 않는다).
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD가 필요합니다}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kix}
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER가 필요합니다}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD가 필요합니다}
+    volumes:
+      # 이름 있는 볼륨: 컨테이너를 다시 만들어도 데이터가 유지된다
+      - mysql-data:/var/lib/mysql
+      # 빈 볼륨에서 처음 시작할 때만 실행된다. 파일 이름 순서대로 실행되므로 스키마(V1) → 스키마(V2) → 데모 시드 순서다.
+      # 새 마이그레이션(V3...)이 생기면 03 번호로 추가하고 시드를 그 뒤 번호로 옮긴다 (Flyway 미도입).
+      # 이미 운영 중인 DB에는 이 마운트가 적용되지 않으므로 새 SQL을 직접 한 번 실행해야 한다 (docs/api-comments.md 3장).
+      - ../backend/src/main/resources/db/migration/V1__init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ../backend/src/main/resources/db/migration/V2__review_comments.sql:/docker-entrypoint-initdb.d/02-review-comments.sql:ro
+      - ../backend/src/main/resources/db/seed/dev-seed.sql:/seed/dev-seed.sql:ro
+      - ./mysql-init/02-seed.sh:/docker-entrypoint-initdb.d/03-seed.sh:ro
+    healthcheck:
+      # TCP로 확인한다. 초기화 중의 임시 서버는 소켓만 열어서 아직 healthy가 아니다
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    build:
+      context: ../backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # application.properties의 DB 주소는 127.0.0.1로 고정돼 있어서 컨테이너에서는 환경변수로 덮어쓴다
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-kix}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kix}
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER가 필요합니다}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD가 필요합니다}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET이 필요합니다}
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: infra/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+        VITE_PRODUCT_DATA_SOURCE: api
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # 서버에서는 80, 로컬 검증에서는 FRONTEND_PORT로 다른 포트를 쓴다
+      - "${FRONTEND_PORT:-80}:80"
+
+volumes:
+  mysql-data:

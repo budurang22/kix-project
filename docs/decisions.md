@@ -398,3 +398,39 @@ Claude는 코드·설정·테스트 실행·Git·배포를 직접 하지 않는�
 - 가드 변경(`guard.py`): ① 같은 저장소의 다른 worktree에도 동일한 수정 제한 적용 ② `cd`, 상대·절대 경로, `..`, 심볼릭 링크, `bash -c`·`eval`·`env` 래퍼, `find -delete`, 리다이렉션을 실경로로 판정. 검증: `.claude/hooks/test_guard.py`.
 - 범위: 이 가드는 Claude Code의 PreToolUse hook일 뿐이며 Codex·IDE·터미널을 제한하지 않는다.
 - 한계: `python -c`·`node -e` 같은 인라인 코드와 스크립트 파일 내부 동작은 정규식 수준으로만 거른다. 가드는 보안 경계가 아니라 실수 방지용이다.
+
+## DEC-032. 주문 처리 순서·재전송 응답·타인 주문 정책 확정
+
+- 상태: 확정 (2026-11-28, 사용자 승인: "3개 다 제안대로"). 근거 문서: `design-revision-v1.2.md` 4.1장, 5.2.1장.
+- 결정 1, 처리 순서: **옵션 행 `PESSIMISTIC_WRITE` 락 → 같은 `member_id + Idempotency-Key` 주문 재확인(있으면 재고를 보지 않고 내용 비교) → 상품 상태·재고 확인 → 재고 차감·주문 저장** 순서로 처리한다. 주문 생성 트랜잭션은 **READ COMMITTED**로 실행한다. `UNIQUE(member_id, idempotency_key)`와 "트랜잭션 바깥에서 예외를 잡고 별도 트랜잭션으로 기존 주문 조회"는 최종 방어선으로 유지한다. 테스트 T-02b를 추가한다.
+- 결정 2, 재전송 응답: 최초 성공은 `201 Created`, 같은 키·같은 내용(`productOptionId`, `quantity`) 재전송은 `200 OK`와 기존 주문, 같은 키·다른 내용은 `409` `IDEMPOTENCY_KEY_CONFLICT`.
+- 결정 3, 타인 주문 조회: 존재 여부를 숨기기 위해 `403`이 아니라 `404`로 응답한다 (`security.md`와 같은 방향).
+- 이유: 기존 순서(재고 확인이 키 재확인보다 앞)에서는 재고 1개일 때 같은 키의 동시 요청 B가 A의 주문을 돌려받지 못하고 `OUT_OF_STOCK`으로 잘못 응답한다. READ COMMITTED는 락 대기 중 다른 트랜잭션이 커밋한 주문을 일반 SELECT로도 볼 수 있게 한다(REPEATABLE READ에서는 트랜잭션 첫 읽기 시점의 스냅샷만 보임).
+- 사실과 판단의 구분: REPEATABLE READ 스냅샷과 `FOR UPDATE` 최신 읽기는 MySQL 8.4 공식 문서 내용(`design-revision-v1.2.md` 5.2.1에 정리)이다. **이 프로젝트에서 실제로 실행해 확인한 적은 없다.** T-02b와 동시성 테스트로 실제 MySQL에서 검증한 뒤 결과를 `docs/learning/tdd.md`에 기록한다. 순서 수정안과 READ COMMITTED 채택은 자체 설계 판단이다.
+- 미채택: **키 선점**(트랜잭션 맨 앞에서 주문 행 INSERT). 중복 판단은 정확하지만 재고 부족 시 롤백과 대기·교착 동작을 더 학습해야 해서 마감(2026-11-30)을 고려해 제외했다.
+- 미확인: `FOR SHARE` 잠금이 없는 행의 삽입을 막는지(5.2.1에서 쓰지 않기로 함), 격리 수준 지정 방법(`@Transactional(isolation = ...)`)과 락 타임아웃 힌트의 MySQL 동작은 구현 시 공식 문서로 확인해 `references.md`에 기록한다.
+- 구현 구조: 컨트롤러 → (트랜잭션 없는) 주문 Facade → `@Transactional` 주문 서비스. Facade가 키 충돌 예외 처리와 재조회를 맡는다.
+- 영향: 요청 본문은 `productOptionId`, `quantity`다(`06-api-spec.md` 1장 초안의 `productId`는 구현 시 3장 계약으로 바로잡는다). 업무 오류 구분은 `ProblemDetail`의 `code` 속성을 쓴다(제안, 구현 시 확정).
+
+## DEC-033. 구현 모드 전환 (백엔드 직접 구현, 학습 모드 일시 중단)
+
+- 상태: 확정 (2026-11-29, 개발자 명시 승인). DEC-013(직접 구현 철회)을 **구현 모드 기간에 한해** 대체한다.
+- 배경: 제출 마감(2026-11-30)까지 시간이 부족하다. 학습 모드(예시 제공 → 개발자 직접 타이핑 → 리뷰)로는 P0 범위(주문 API, 동시성·멱등성 검증, 상품 공개 정책, 배포 가능한 빌드)를 끝내기 어렵다.
+- 결정: Claude Code가 `backend/`를 직접 구현·테스트·수정하고, 오류 수정과 재실행을 승인 없이 진행한다. 구현이 끝난 뒤 개발자가 설명할 수 있도록 핵심 주문 로직·동시성·멱등성의 코드 리뷰와 학습 문서를 작성한다.
+- 유지하는 것: 기술 스택(Java 21, Boot 4.2.0, MySQL 8.4), 도메인 패키지 구조, API 계약(`docs/06-api-spec.md`), 인증·보안 정책(DEC-024), DEC-032의 주문 처리 순서, `frontend/` 읽기 전용(Codex 전담, DEC-031), 비밀값 보호, DB 데이터 보존(`DROP`·`TRUNCATE`·무단 `DELETE` 금지, `ddl-auto=none`, Flyway 미도입, 기존 Seed SQL 변경 금지), 부분 TDD(테스트를 약화하거나 삭제해 통과시키지 않는다).
+- 변경한 것(`guard.py`, `settings.json`, `test_guard.py`): ① `backend/` 수정 허용(`Edit(./backend/**)` 거부 규칙 삭제) ② `gradle`·`gradlew` 실행 허용 ③ 읽기 전용 Git 확장(`worktree list`, `branch --list`, `rev-list`, `merge-base` 등) ④ `git add`(허용 경로만, `-A`/`.` 금지), `git commit`(`--amend`·`-a`·`--no-verify` 금지, main·develop·master 브랜치 금지), `git push`(force·삭제·`--all`·보호 브랜치 금지), `gh pr create --base develop`, `gh pr view|list|status|checks|diff` 허용. **2026-11-29 확대(개발자 승인, 가드 v4)**: ⑤ 수정·`git add` 허용 경로에 `infra/`, `.github/`, `.env.example` 추가(`Edit(./infra/**)`·`Edit(./.github/**)`·`Edit(./.env.example)` 거부 규칙 삭제) ⑥ `docker build`(`--push`·`--output` 금지), 컨테이너 이름이 `kix`로 시작하는 `docker exec`(테스트 DB 구성용), `docker compose` 조회·`build`, 그리고 `up/down/stop/start/restart`는 **`-p kix-verify*` 프로젝트에서만** 허용(개발 DB 스택 `kix-mysql` 보호, `-v`·`--volumes`·`--rmi` 금지).
+- 계속 막는 것: `frontend/`·`.env`(실제 비밀 파일) 수정, `.env` 읽기, `git merge`·`rebase`·`reset`·`clean`·`stash`·브랜치 전환·worktree 생성/삭제, `gh pr merge`, `docker run/rm/volume/system prune/push/login`, npm·aws·ssh 등 패키지·배포 명령. **PR 병합은 개발자가 한다.** AWS 리소스 생성, 운영 배포, GitHub Secrets, 실제 배포를 실행하는 Actions 트리거는 승인되지 않았다.
+- DB 정책(2026-11-29 승인): 개발 DB `kix`의 데이터와 스키마는 바꾸지 않는다. 테스트는 전용 DB `kix_test`(앱 계정 권한은 `SELECT, INSERT, UPDATE, DELETE`만)에서 실행하고, 대상 DB는 `MYSQL_DATABASE=kix_test` 환경변수로 지정한다(`application.properties`의 `${MYSQL_DATABASE:kix}`). 기존 `.env`는 값을 출력하지 않고 불러와서만 쓴다.
+- 검증: `python3 -I .claude/hooks/test_guard.py` 16개 통과(2026-11-29, 임시 저장소에서 실행). 이 가드는 Claude Code의 PreToolUse hook일 뿐 보안 경계가 아니다.
+- 한계(실제 겪은 것): 훅은 `$CLAUDE_PROJECT_DIR`(메인 폴더)의 `guard.py`를 읽고, 권한 규칙(`permissions.deny`)은 세션 시작 시 로드된다. 가드·설정을 바꾼 뒤에는 **세션을 새로 시작해야** 권한 규칙이 갱신된다. 격리 worktree 세션은 공유 작업 폴더의 파일을 수정할 수 없다.
+- 영향: 구현 모드 기간에 Claude가 직접 쓴 코드의 범위는 `docs/progress.md`에 기록한다. 구현 모드를 끝내고 학습 모드로 돌아가려면 이 항목을 대체하는 새 결정을 추가한다.
+
+## DEC-034. 상품 공개 조회는 판매 중(ON_SALE) 상품만
+
+- 상태: 확정 (2026-11-29, 개발자 지시). `06-api-spec.md` 3.2의 이전 동작("STOPPED 상품도 목록에 포함하고 `status`로 구분")을 대체한다.
+- 결정: 공개 목록·검색·브랜드 필터·`totalElements`·상세 조회는 `status = ON_SALE`이고 삭제되지 않은 상품만 대상으로 한다. 판매 중지(`STOPPED`)와 논리 삭제 상품은 목록에서 빠지고 상세는 없는 상품과 같은 404다. **전체 품절 상품은 `ON_SALE`이면 계속 공개**하고 `soldOut: true`로 표시한다. 판매 중지와 품절은 별개 개념이다.
+- 구현: `ProductRepository.search`의 JPQL에 `p.status = ON_SALE` 조건, 상세는 `findByIdAndStatusAndDeletedFalse`. 관리자 조회를 위해 `findByIdAndDeletedFalse`(판매 중지 포함)는 남겼다. 관리자 목록은 관리자 기능 구현 때 별도 쿼리로 만든다.
+- 이유: 판매 중지 상품은 구매할 수 없으므로 공개 화면에 노출하지 않는다.
+- 영향: 개발 시드 기준 공개 상품 12 → 11개(`Superstar` 제외). 프론트가 `STOPPED` 표시나 개수에 의존하면 영향(FE-REQ-003). 주문 API는 판매 중지 상품의 옵션 id로 주문하면 계속 409 `PRODUCT_NOT_AVAILABLE`이다.
+- 검증(2026-11-29, 실제 실행): 전체 회귀 69개 통과(`kix_test`), 실서버 HTTP 10/10(변경 전 서버는 12건·STOPPED 포함, 변경 후는 11건·STOPPED 없음, Superstar 상세 404, 전체 품절 1906R은 공개·`soldOut: true`).
+- 부수 발견: 기존 `ProductRepositoryTest`가 실제 브랜드명 `NEW BALANCE`를 저장해, 시드의 `New Balance`와 `uk_brands_name`(대소문자 무시)이 충돌했다. 시드가 들어 있는 DB에서는 이 테스트가 항상 실패하는 잠복 결함이었다. 테스트 데이터 이름을 `TEST-NEW-BALANCE`로 바꿔 격리했다(단언은 그대로).

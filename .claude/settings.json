@@ -10,14 +10,10 @@
       "Edit(./.env.local)",
       "Edit(./.env.development)",
       "Edit(./.env.production)",
-      "Edit(./backend/**)",
       "Edit(./frontend/**)",
-      "Edit(./infra/**)",
-      "Edit(./.github/**)",
       "Edit(./design/tokens/**)",
       "Edit(./.gitignore)",
-      "Edit(./.editorconfig)",
-      "Edit(./.env.example)"
+      "Edit(./.editorconfig)"
     ],
     "ask": [
       "mcp__claude_ai_Notion__notion-create-pages",
@@ -43,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && echo '[KIX] 학습 모드: Claude는 코드·설정·Git·배포를 직접 실행하지 않고 설명·예시·리뷰만 합니다. 규칙: .claude/rules/learning-mode.md' && echo '===== git =====' && git status -sb | head -20 && echo '===== docs/progress.md =====' && cat docs/progress.md && echo && echo '===== docs/decisions.md (최근 60줄) =====' && tail -n 60 docs/decisions.md && echo && echo '===== docs/learning (최근 파일) =====' && ls -t docs/learning | head -5"
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && echo '[KIX] 구현 모드(DEC-033): Claude는 backend/ 구현·빌드·테스트만 직접 수행합니다. frontend/·infra·Git 변경·배포는 개발자가 합니다.' && echo '===== git =====' && git status -sb | head -20 && echo '===== docs/progress.md =====' && cat docs/progress.md && echo && echo '===== docs/decisions.md (최근 60줄) =====' && tail -n 60 docs/decisions.md && echo && echo '===== docs/learning (최근 파일) =====' && ls -t docs/learning | head -5"
           }
         ]
       }
