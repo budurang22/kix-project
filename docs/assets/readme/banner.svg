@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">KIX. — GET YOUR NEXT KICKS.</title>
+  <desc id="desc">LIMITED SNEAKERS &amp; FASHION. KIX portfolio project.</desc>
+  <rect width="1200" height="360" rx="12" fill="#111111"/>
+  <svg x="488" y="38" width="224" height="76" viewBox="0 0 224 76">
+    <g fill="#FFFFFF" transform="translate(15 8) skewX(-12)">
+      <path d="M0 0H17V25L39 0H60L34 29L61 60H39L17 35V60H0Z M69 0H86V60H69Z M96 0H116L129 19L142 0H162L139 29L163 60H143L129 40L115 60H95L119 29Z"/>
+    </g>
+    <circle cx="190" cy="59" r="9" fill="#D5FA38"/>
+  </svg>
+  <text x="600" y="190" text-anchor="middle" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="55" font-style="italic" font-weight="900" letter-spacing="-2">GET YOUR NEXT KICKS.</text>
+  <text x="600" y="237" text-anchor="middle" fill="#D5FA38" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" letter-spacing="5">LIMITED SNEAKERS &amp; FASHION</text>
+  <path d="M560 277H640" stroke="#D5FA38" stroke-width="3"/>
+  <text x="600" y="316" text-anchor="middle" fill="#BBBBBB" font-family="Arial, Helvetica, sans-serif" font-size="13" letter-spacing="3">COMMERCE / BACKEND / DEVOPS</text>
+</svg>
